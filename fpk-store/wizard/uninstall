@@ -1,0 +1,17 @@
+[
+  {
+    "stepTitle": "卸载选项",
+    "items": [
+      {
+        "type": "radio",
+        "field": "wizard_uninstall_data",
+        "label": "转写文件与模型如何处理？",
+        "initValue": "keep",
+        "options": [
+          { "label": "保留数据（推荐，重装后可继续使用）", "value": "keep" },
+          { "label": "同时删除配置与内置数据（不会删除存储目录里的 .md 和模型）", "value": "delete" }
+        ]
+      }
+    ]
+  }
+]

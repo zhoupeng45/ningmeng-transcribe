@@ -355,6 +355,19 @@
   $("settingsBtn").onclick = () => { $("settingsMask").hidden = false; renderModelList(); };
   $("closeSettings").onclick = () => { $("settingsMask").hidden = true; };
   $("settingsMask").onclick = e => { if (e.target === $("settingsMask")) $("settingsMask").hidden = true; };
+  $("licenseBtn").onclick = async () => {
+    $("licenseMask").hidden = false;
+    if ($("licenseText").dataset.loaded) return;
+    try {
+      const r = await fetch("LICENSE.txt");
+      $("licenseText").textContent = await r.text();
+      $("licenseText").dataset.loaded = "1";
+    } catch (e) {
+      $("licenseText").textContent = "Apache License 2.0 — 详见 https://www.apache.org/licenses/LICENSE-2.0";
+    }
+  };
+  $("closeLicense").onclick = () => { $("licenseMask").hidden = true; };
+  $("licenseMask").onclick = e => { if (e.target === $("licenseMask")) $("licenseMask").hidden = true; };
 
   $("downloadModelBtn").onclick = async () => {
     const file = $("modelSelect").value;

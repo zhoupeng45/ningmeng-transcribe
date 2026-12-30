@@ -9,7 +9,7 @@ BASE="https://raw.githubusercontent.com/dkaraush/tinyasr/main"
 mkdir -p "$WEB/wasm" "$WEB/models" "$WEB/engine"
 
 # 同步共享前端最新代码（保留已拉取的 wasm/models 二进制）
-cp -f ../web/index.html ../web/styles.css ../web/app.js ../web/storage.js ../web/sw.js "$WEB/"
+cp -f ../web/index.html ../web/styles.css ../web/app.js ../web/storage.js ../web/sw.js ../web/LICENSE.txt "$WEB/"
 cp -f ../web/engine/*.js "$WEB/engine/"
 
 get() {

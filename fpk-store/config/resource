@@ -1,0 +1,12 @@
+{
+  "data-share": {
+    "shares": [
+      {
+        "name": "nmtranscribe"
+      },
+      {
+        "name": "nmtranscribe/data"
+      }
+    ]
+  }
+}

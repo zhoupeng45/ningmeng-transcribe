@@ -1,0 +1,11 @@
+[
+  {
+    "stepTitle": "存储说明",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "上架版以非 root 运行，转写 .md 文件与模型保存在应用数据目录并共享到「文件」中的 nmtranscribe/data，可直接在飞牛「文件」中查看与管理。若需自定义存储目录，请安装本地 root 版。"
+      }
+    ]
+  }
+]

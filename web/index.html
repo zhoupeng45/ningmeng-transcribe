@@ -168,6 +168,26 @@
         <div class="set-item">
           <div class="set-title">关于</div>
           <div class="set-sub">柠萌转译 · 基于 dkaraush/tinyasr（Apache-2.0）<br>识别全程在本机 WebAssembly 运行，音频不上传。</div>
+          <button id="licenseBtn" class="btn">查看开源许可与致谢</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- 开源许可与致谢弹层 -->
+  <div id="licenseMask" class="mask" hidden>
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>开源许可与致谢</h2>
+        <button id="closeLicense" class="icon-btn">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="set-item">
+          <div class="set-title">致谢</div>
+          <div class="set-sub">本应用的离线语音识别能力基于开源项目 <b>tinyASR</b>（https://github.com/dkaraush/tinyasr），采用 Apache-2.0 许可证，包含其 WebAssembly 引擎与 INT4 量化模型（含中文包）。<br>语音活动检测使用 Silero VAD（MIT）；模型训练语料主要来自 YODAS v3（ESPnet, CC BY 3.0）。<br>识别全程在本机运行，音频不上传任何服务器。</div>
+        </div>
+        <div class="set-item">
+          <div class="set-title">Apache License 2.0 全文</div>
+          <pre id="licenseText" class="license-text">加载中…</pre>
         </div>
       </div>
     </div>
