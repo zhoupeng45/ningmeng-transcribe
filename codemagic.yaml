@@ -6,7 +6,7 @@ workflows:
   ios-unsigned-ipa:
     name: 构建柠萌转译未签名 IPA
     max_build_duration: 45
-    instance_type: mac_mini_m2
+    # 不指定 instance_type，使用免费账号可用的默认 Mac mini 实例
     environment:
       vars:
         XCODE_PROJECT: NingmengTranscribe.xcodeproj
@@ -14,6 +14,12 @@ workflows:
     scripts:
       - name: 安装 XcodeGen
         script: brew install xcodegen
+
+      - name: 校验内置引擎与中文模型
+        script: |
+          echo "wasm:"; ls -lh web/wasm/
+          echo "models:"; ls -lh web/models/
+          test -s web/models/zh.tzf.gz
 
       - name: 生成 Xcode 工程
         script: |
@@ -37,7 +43,7 @@ workflows:
         script: |
           mkdir -p Payload
           cp -R ios/build/Build/Products/Release-iphoneos/NingmengTranscribe.app Payload/
-          zip -qry "柠萌转译-未签名.ipa" Payload
+          zip -qry "NingmengTranscribe-unsigned.ipa" Payload
 
     artifacts:
-      - "柠萌转译-未签名.ipa"
+      - "NingmengTranscribe-unsigned.ipa"
