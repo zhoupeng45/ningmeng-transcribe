@@ -2,13 +2,15 @@
 # -*- coding: utf-8 -*-
 """
 柠萌转译 · 飞牛 fpk 版服务端
-零第三方依赖（Python 3 标准库）：静态托管 + COOP/COEP + .md 文件读写 + 模型管理与导入
-API 与 fnos/server.js 完全一致，前端无需改动。
+零第三方依赖（Python 3 标准库）：静态托管 + .md 文件读写 + 模型管理与导入
+同时监听 TCP 端口（桌面/健康检查）与飞牛统一网关 Unix Socket app.sock（应用内嵌窗口）。
 """
 import os
 import re
 import sys
 import json
+import socket
+import threading
 import mimetypes
 from urllib.parse import urlparse, unquote, parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(HERE, "web")
 PKGVAR = os.environ.get("TRIM_PKGVAR") or os.path.join(HERE, "var")
+APPDEST = os.environ.get("TRIM_APPDEST") or os.path.dirname(HERE)
 CONFIG_FILE = os.path.join(PKGVAR, "config.json")
 PORT = int(os.environ.get("TRIM_SERVICE_PORT") or os.environ.get("PORT") or "8901")
 
@@ -36,7 +39,9 @@ MIME = {
     ".md": "text/markdown; charset=utf-8",
 }
 
-HEADERS = {
+# 仅 TCP 直连（桌面浏览器）发送 COOP/COEP 以启用多线程 WASM；
+# 飞牛统一网关 iframe 下不能发 COEP，否则内嵌窗口白屏（引擎会自动回退单线程）。
+ISOLATION_HEADERS = {
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Embedder-Policy": "require-corp",
     "Cross-Origin-Resource-Policy": "cross-origin",
@@ -80,8 +85,15 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):
-        # 精简日志，避免刷屏
         pass
+
+    @property
+    def is_gateway(self):
+        return bool(getattr(self.server, "gateway", False))
+
+    def extra_headers(self):
+        # 网关 iframe 不发 COEP，避免飞牛内嵌窗口白屏
+        return {} if self.is_gateway else ISOLATION_HEADERS
 
     def send_bytes(self, code, body, ctype="text/plain; charset=utf-8", extra=None):
         if isinstance(body, str):
@@ -90,7 +102,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        for k, v in HEADERS.items():
+        for k, v in self.extra_headers().items():
             self.send_header(k, v)
         if extra:
             for k, v in extra.items():
@@ -105,7 +117,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(size))
         self.send_header("Cache-Control", "no-store")
-        for k, v in HEADERS.items():
+        for k, v in self.extra_headers().items():
             self.send_header(k, v)
         self.end_headers()
         if self.command == "HEAD":
@@ -124,6 +136,16 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or "0")
         return self.rfile.read(n) if n > 0 else b""
 
+    def strip_gateway(self, path):
+        """统一网关转发会保留 /app/<appname> 前缀，路由匹配前剥离。"""
+        m = re.match(r"^/app/[^/]+(?:/|$)", path)
+        if m:
+            rest = path[m.end():]
+            if not rest.startswith("/"):
+                rest = "/" + rest
+            return rest or "/"
+        return path
+
     def do_HEAD(self):
         self.handle_req()
 
@@ -139,7 +161,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_req(self):
         try:
             u = urlparse(self.path)
-            pathname = unquote(u.path)
+            pathname = self.strip_gateway(unquote(u.path))
             qs = parse_qs(u.query)
 
             # ---- 健康检查（fpk cmd/main 启动探测）----
@@ -221,8 +243,69 @@ class Handler(BaseHTTPRequestHandler):
                 pass
 
 
-if __name__ == "__main__":
+if hasattr(socket, "AF_UNIX"):
+    class UnixHTTPServer(ThreadingHTTPServer):
+        """飞牛统一网关 Unix Socket 服务。"""
+        address_family = socket.AF_UNIX
+        gateway = True
+        allow_reuse_address = False
+
+        def server_bind(self):
+            path = self.server_address
+            parent = os.path.dirname(path)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+            super().server_bind()
+            try:
+                os.chmod(path, 0o666)
+            except OSError:
+                pass
+
+        def get_request(self):
+            conn, _ = super().get_request()
+            return conn, ("gateway", 0)
+else:
+    UnixHTTPServer = None
+
+
+def main():
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-    print("柠萌转译已启动: http://localhost:%d" % PORT, flush=True)
+    srv.daemon_threads = True
+
+    # 飞牛统一网关 Unix Socket：${TRIM_APPDEST}/app.sock
+    unix_srv = None
+    if UnixHTTPServer and os.environ.get("TRIM_APPDEST"):
+        sock_path = os.path.join(APPDEST, "app.sock")
+        try:
+            unix_srv = UnixHTTPServer(sock_path, Handler)
+            unix_srv.daemon_threads = True
+            t = threading.Thread(target=unix_srv.serve_forever, daemon=True)
+            t.start()
+            print("统一网关已监听:", sock_path, flush=True)
+        except Exception as exc:
+            print("Unix socket 监听失败:", exc, file=sys.stderr)
+            unix_srv = None
+
+    print("柠萌转译已启动: http://0.0.0.0:%d" % PORT, flush=True)
     print("存储目录:", config["baseDir"], flush=True)
-    srv.serve_forever()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+        if unix_srv:
+            unix_srv.shutdown()
+            unix_srv.server_close()
+            try:
+                os.unlink(os.path.join(APPDEST, "app.sock"))
+            except OSError:
+                pass
+
+
+if __name__ == "__main__":
+    main()

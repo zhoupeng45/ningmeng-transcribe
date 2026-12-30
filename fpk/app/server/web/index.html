@@ -6,6 +6,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>柠萌转译</title>
+<script>
+// 通过飞牛统一网关打开时（/app/nmtranscribe），为相对路径设置正确的基址
+(function () {
+  var m = location.pathname.match(/^(\/app\/[^/]+)/);
+  document.write('<base href="' + (m ? m[1] + '/' : '/') + '">');
+})();
+</script>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>

@@ -396,7 +396,7 @@
       } else {
         // 飞牛版：通过后端上传（raw 二进制 + 文件名参数）
         const buf = await f.arrayBuffer();
-        const r = await fetch("/api/models?name=" + encodeURIComponent(f.name), { method: "POST", body: buf });
+        const r = await fetch("api/models?name=" + encodeURIComponent(f.name), { method: "POST", body: buf });
         if (!r.ok) throw new Error(await r.text());
         toast("模型已导入：" + f.name + "（刷新页面后生效）");
       }

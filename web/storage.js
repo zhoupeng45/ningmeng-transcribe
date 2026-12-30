@@ -31,31 +31,31 @@
     kind: "fnos",
     baseDir: "",
     async getInfo() {
-      const r = await fetch("/api/info").then(x => x.json());
+      const r = await fetch("api/info").then(x => x.json());
       this.baseDir = r.baseDir || "";
       return r;
     },
     async listFiles() {
-      const r = await fetch("/api/files").then(x => x.json());
+      const r = await fetch("api/files").then(x => x.json());
       return r.files || [];
     },
     async readFile(name) {
-      const r = await fetch("/api/files/" + encodeURIComponent(name));
+      const r = await fetch("api/files/" + encodeURIComponent(name));
       if (!r.ok) throw new Error("读取失败");
       return r.text();
     },
     async saveFile(name, content) {
-      const r = await fetch("/api/files/" + encodeURIComponent(name), {
+      const r = await fetch("api/files/" + encodeURIComponent(name), {
         method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: content
       });
       if (!r.ok) throw new Error("保存失败: " + (await r.text()));
       return true;
     },
     async deleteFile(name) {
-      await fetch("/api/files/" + encodeURIComponent(name), { method: "DELETE" });
+      await fetch("api/files/" + encodeURIComponent(name), { method: "DELETE" });
     },
     async setBaseDir(dir) {
-      const r = await fetch("/api/config", {
+      const r = await fetch("api/config", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ baseDir: dir })
       });
@@ -97,7 +97,7 @@
   async function detect() {
     if (isIOS) { current = IOSStore; return current.getInfo(); }
     try {
-      const r = await fetch("/api/info", { method: "GET" });
+      const r = await fetch("api/info", { method: "GET" });
       if (r.ok) { current = FnosStore; return current.getInfo(); }
     } catch (_) {}
     current = LocalStore;

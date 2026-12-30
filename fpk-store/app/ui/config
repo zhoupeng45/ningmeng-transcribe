@@ -3,10 +3,11 @@
         "nmtranscribe.Application": {
             "title": "{display_name}",
             "icon": "images/icon_{0}.png",
-            "type": "url",
-            "protocol": "http",
-            "port": "{port}",
-            "url": "/",
+            "type": "iframe",
+            "protocol": "",
+            "gatewayPrefix": "/app/nmtranscribe",
+            "gatewaySocket": "app.sock",
+            "url": "/app/nmtranscribe",
             "allUsers": false
         }
     }
