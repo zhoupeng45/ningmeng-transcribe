@@ -25,6 +25,9 @@ targets:
       - path: App
         excludes:
           - "Info.plist"
+          - "Assets.xcassets"
+      # 图标资源目录（AppIcon.appiconset），XcodeGen 会编译为 Assets.car
+      - path: App/Assets.xcassets
       # 整个 web 目录作为文件夹引用，保留 web/index.html、web/engine、web/wasm、web/models 结构
       - path: ../web
         type: folder
