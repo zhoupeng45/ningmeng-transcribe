@@ -1,0 +1,47 @@
+# 柠萌转译 · 云端编译未签名 IPA（无需 Mac，无需付费开发者账号）
+# 用法：把整个 ningmeng 目录推送到自己的 GitHub 仓库，触发此工作流，
+#       在 Actions 运行中下载产物「柠萌转译-未签名.ipa」，再用全能签签名侧载。
+name: 构建柠萌转译 IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 XcodeGen
+        run: brew install xcodegen
+
+      - name: 拉取 tinyASR 引擎与中文模型包
+        run: sh fnos/fetch-assets.sh
+
+      - name: 生成 Xcode 工程
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: 编译 App（不签名）
+        working-directory: ios
+        run: |
+          xcodebuild -project NingmengTranscribe.xcodeproj \
+            -scheme NingmengTranscribe \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: 打包为未签名 IPA
+        run: |
+          mkdir -p Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/NingmengTranscribe.app Payload/
+          zip -qry "柠萌转译-未签名.ipa" Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 柠萌转译-未签名
+          path: 柠萌转译-未签名.ipa
