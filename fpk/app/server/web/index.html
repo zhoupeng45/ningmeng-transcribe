@@ -70,6 +70,7 @@
       <div class="status-row">
         <span id="liveStatus" class="status">正在初始化引擎…</span>
       </div>
+      <div id="micNotice" class="mic-notice" hidden></div>
       <div id="liveLid" class="lid" hidden></div>
       <div class="live-player-wrap">
         <button id="livePlayBtn" class="play-btn" hidden title="播放/暂停">
@@ -152,6 +153,10 @@
         <div class="set-item">
           <div class="set-title">引擎状态</div>
           <div class="set-val" id="setEngine">初始化中…</div>
+        </div>
+        <div class="set-item">
+          <div class="set-title">麦克风环境</div>
+          <div class="set-val" id="setMic">检测中…</div>
         </div>
         <div class="set-item" id="setDirItem">
           <div class="set-title">文件存储位置</div>

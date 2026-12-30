@@ -91,12 +91,45 @@
     }
   });
 
+  /* ---------------- 麦克风环境诊断 ---------------- */
+  function micDiag() {
+    if (!window.isSecureContext) return {
+      code: "insecure",
+      short: "HTTP 访问 · 浏览器禁用麦克风（需 HTTPS）",
+      detail:
+        "当前通过 http:// 访问，浏览器出于安全限制不会开放麦克风。\n" +
+        "解决办法（任选其一）：\n" +
+        "① 飞牛「系统设置 → 安全」开启 HTTPS，再用 https:// 打开；\n" +
+        "② 电脑浏览器可用本应用的 HTTPS 入口 https://<飞牛IP>:8902（首次点「继续前往」信任证书）；\n" +
+        "③ 手机端安装 iOS 侧载版「柠萌转译」，App 内录音不受此限制；\n" +
+        "④ 不录音时，用「音频转写」上传录音文件即可，全程离线。"
+    };
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return {
+      code: "noapi",
+      short: "当前内嵌窗口未提供麦克风接口",
+      detail:
+        "当前浏览器或内嵌窗口没有开放麦克风接口。\n" +
+        "请改用系统浏览器（Safari / Chrome）打开，或在飞牛 App 中允许麦克风权限；\n" +
+        "也可使用「音频转写」上传录音文件，无需麦克风。"
+    };
+    return { code: "ok", short: "可用（HTTPS 安全上下文）", detail: "" };
+  }
+
   /* ---------------- 录音器（16kHz mono Float32） ---------------- */
   class Recorder {
     constructor(onChunk) { this.onChunk = onChunk; this.chunks = []; this.recording = false; }
     async start() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("当前环境不支持麦克风");
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const d = micDiag();
+      if (d.code !== "ok") throw new Error(d.short);
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      } catch (e) {
+        if (e.name === "NotAllowedError" || e.name === "PermissionDeniedError")
+          throw new Error("麦克风权限被拒绝，请在浏览器/系统设置中允许后重试");
+        if (e.name === "NotFoundError" || e.name === "DevicesNotFoundError")
+          throw new Error("未检测到麦克风设备，请连接麦克风后重试");
+        throw e;
+      }
       const AC = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AC();
       const src = this.ctx.createMediaStreamSource(this.stream);
@@ -439,6 +472,14 @@
       $("setDir").textContent = info.baseDir || "—";
     } catch (_) {}
     renderModelSelect();
+    const mic = micDiag();
+    $("setMic").textContent = mic.short;
+    if (mic.code !== "ok") {
+      const el = $("micNotice");
+      el.innerHTML = "<b>实时录音不可用</b>\n";
+      el.appendChild(document.createTextNode(mic.detail));
+      el.hidden = false;
+    }
     try {
       await engine.init();
       // 中文包内置于 models/ 目录，首次使用时由 ensureModel 从本地直接加载（无需联网）

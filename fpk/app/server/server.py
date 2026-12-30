@@ -8,6 +8,7 @@
 import os
 import re
 import sys
+import ssl
 import json
 import socket
 import threading
@@ -21,6 +22,8 @@ PKGVAR = os.environ.get("TRIM_PKGVAR") or os.path.join(HERE, "var")
 APPDEST = os.environ.get("TRIM_APPDEST") or os.path.dirname(HERE)
 CONFIG_FILE = os.path.join(PKGVAR, "config.json")
 PORT = int(os.environ.get("TRIM_SERVICE_PORT") or os.environ.get("PORT") or "8901")
+HTTPS_PORT = int(os.environ.get("TRIM_HTTPS_PORT") or "8902")
+TLS_DIR = os.path.join(HERE, "tls")
 
 MIME = {
     ".html": "text/html; charset=utf-8",
@@ -290,6 +293,25 @@ def main():
             print("Unix socket 监听失败:", exc, file=sys.stderr)
             unix_srv = None
 
+    # 自签 HTTPS 入口：浏览器仅在 HTTPS / localhost 下开放麦克风，
+    # 通过 https://<NAS_IP>:8902 访问（首次点「继续前往」信任证书）即可实时录音。
+    https_srv = None
+    cert_fp = os.path.join(TLS_DIR, "cert.pem")
+    key_fp = os.path.join(TLS_DIR, "key.pem")
+    if os.path.isfile(cert_fp) and os.path.isfile(key_fp):
+        try:
+            https_srv = ThreadingHTTPServer(("0.0.0.0", HTTPS_PORT), Handler)
+            https_srv.daemon_threads = True
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(cert_fp, key_fp)
+            https_srv.socket = ctx.wrap_socket(https_srv.socket, server_side=True)
+            t = threading.Thread(target=https_srv.serve_forever, daemon=True)
+            t.start()
+            print("HTTPS 已监听: https://0.0.0.0:%d" % HTTPS_PORT, flush=True)
+        except Exception as exc:
+            print("HTTPS 启动失败:", exc, file=sys.stderr)
+            https_srv = None
+
     print("柠萌转译已启动: http://0.0.0.0:%d" % PORT, flush=True)
     print("存储目录:", config["baseDir"], flush=True)
     try:
@@ -305,6 +327,9 @@ def main():
                 os.unlink(os.path.join(APPDEST, "app.sock"))
             except OSError:
                 pass
+        if https_srv:
+            https_srv.shutdown()
+            https_srv.server_close()
 
 
 if __name__ == "__main__":
