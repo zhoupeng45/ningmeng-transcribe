@@ -33,18 +33,33 @@
 > 若机器未导入开发者证书，先执行 `fnpack cert import -key developer.key -crt developer.crt`（证书私钥仅保存在本地，绝不入库）。
 > 附：`fnos/` 下仍保留 Docker 部署方式作为备选，但推荐直接用 fpk。
 
+### 飞牛应用商店上架版（`fpk-store/`）
+
+`fpk/` 是 **root 本地版**（安装时自选目录），无法通过飞牛官方应用商店审核。要上架，请用 `fpk-store/`：
+
+- 非 root 运行（`run-as: package` + `micro_app = true`），符合商店审核要求；
+- 安装时不要求选目录，数据存应用私有目录并通过 data-share 共享到「文件」→ `nmtranscribe/data`；
+- `cd fpk-store && bash build.sh` 生成签名版 `dist/柠萌转译-1.0.0-store.fpk`。
+- 提交：飞牛开发者系统（扫码申请开发者入口 → 审核通过后填应用信息、传签名 fpk/图标/截图/描述），或 FN 软仓（Gitee 仓库放 `fnrc.json` 填 fpk 直链）。
+
+上架描述文案与开源合规注意事项见 [`legal/上架合规说明.md`](legal/上架合规说明.md)。
+
 ---
 
 ## 二、iOS 侧载版（柠萌转译）
 
 ### 为什么需要云端编译
-生成可安装的 `.ipa` 必须在 macOS + Xcode 上把 Swift 代码编译成 arm64 可执行文件，Windows / Linux 无法完成。本项目提供了 **GitHub Actions 云端自动编译** 工作流，你无需 Mac、无需付费开发者账号。
+生成可安装的 `.ipa` 必须在 macOS + Xcode 上把 Swift 代码编译成 arm64 可执行文件，Windows / Linux 无法完成。本项目提供了云端自动编译配置，你无需 Mac、无需付费开发者账号、也**无需绑定信用卡**。
+
+### 免绑卡构建（二选一）
+- **方式 A：GitHub Actions（仓库需设为 Public）**：GitHub 对**公共仓库**的标准托管 runner（含 macOS）永久免费，不受账户 $0 预算/付款方式限制。把仓库设为 Public 后，进入 **Actions → 构建柠萌转译 IPA → Run workflow**，几分钟后下载产物。
+- **方式 B：Codemagic（可保持仓库私有）**：个人免费版每月 250 分钟 Mac mini M2，无需信用卡、无需付费 Apple 账号。用 GitHub 登录 Codemagic → Add application 选本仓库 → Start new build（读取根目录 `codemagic.yaml`）→ 下载 IPA 产物。
+
+> 若你的 GitHub 账号已绑卡且有免费分钟额度，私有仓库也能直接跑 Actions。
 
 ### 步骤
-1. 在 GitHub 新建一个空仓库，把整个 `ningmeng/` 目录推送上去并开启 Actions。
-2. 进入仓库 **Actions** → 左侧选择 `构建柠萌转译 IPA` → **Run workflow**。
-3. 等待约 3–6 分钟，在运行详情底部下载产物 `柠萌转译-未签名.ipa`。
-4. 用 **全能签**（或爱思助手等）导入该 IPA，选择你的证书签名后安装到 iPhone。
+1. 按上面任一方式触发构建，下载产物 `柠萌转译-未签名.ipa`。
+2. 用 **全能签**（或爱思助手等）导入该 IPA，选择你的证书签名后安装到 iPhone。
 5. 首次打开：`设置 → 通用 → VPN与设备管理` 信任证书；允许麦克风权限。
 6. App 会自动在「文件」App 的 `我的iPhone/柠萌转译` 建立文件夹，`.md` 文件与新下载的模型都存在这里，方便管理。
 
@@ -89,11 +104,14 @@ ningmeng/
 │   ├── engine/          # tinyASR WebAssembly worker 与主线程封装
 │   ├── wasm/            # 4 个 wasm 引擎（构建时拉取）
 │   └── models/          # 中文包 + VAD + 语种识别 + 分段（构建时拉取）
-├── fpk/                 # 飞牛版：签名 fpk 应用包（manifest/cmd/wizard/config + Python 服务 + fnpack）
+├── fpk/                 # 飞牛本地 root 版：签名 fpk（安装时自选目录）
+├── fpk-store/           # 飞牛上架非 root 版：签名 fpk（应用私有目录 + data-share）
 ├── fnos/                # 备选：Docker 部署（Node 服务 + Dockerfile + compose）
 ├── ios/                 # iOS 版：Swift 原生壳 + XcodeGen 工程配置
-└── .github/workflows/   # 云端编译未签名 IPA 工作流
+├── codemagic.yaml       # Codemagic 免绑卡云端构建配置
+├── .github/workflows/   # GitHub Actions 云端编译未签名 IPA 工作流
+└── legal/               # 官方 Apache-2.0 许可全文 + 上架合规与描述说明
 ```
 
-## 许可
-界面与封装代码自用；核心识别引擎与模型来自 [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr)，Apache License 2.0。
+## 许可与致谢
+界面与封装代码自用；核心识别引擎与模型来自 [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr)，Apache License 2.0（全文见 `legal/tinyasr-APACHE-2.0-LICENSE.txt`，App 内「设置 → 关于」可查看）。语音活动检测使用 Silero VAD（MIT），模型训练语料主要来自 YODAS v3（ESPnet, CC BY 3.0）。上架描述与合规注意事项见 [`legal/上架合规说明.md`](legal/上架合规说明.md)。
