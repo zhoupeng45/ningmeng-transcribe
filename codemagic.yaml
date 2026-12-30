@@ -39,7 +39,19 @@ workflows:
             CODE_SIGNING_REQUIRED=NO \
             build
 
-      - name: 打包为未签名 IPA
+      - name: 补齐签名结构（ad-hoc 签名，便于全能签/超级签覆签）
+        script: |
+          APP="ios/build/Build/Products/Release-iphoneos/NingmengTranscribe.app"
+          # 裸编译包没有 CodeResources / LC_CODE_SIGNATURE，部分侧载工具从零补签会生成
+          # 不完整的签名，导致安装成功但点击图标瞬间被系统杀掉。先做 ad-hoc 签名补齐结构，
+          # 侧载时只需用企业证书覆签即可，不再需要工具自己构造签名骨架。
+          codesign --force --sign - "$APP"
+          echo "--- signature ---"
+          codesign --display --verbose=2 "$APP" 2>&1 | head -20
+          echo "--- CodeResources ---"
+          ls -la "$APP/_CodeSignature"
+
+      - name: 打包为未签名 IPA（结构完整，待全能签覆签）
         script: |
           mkdir -p Payload
           cp -R ios/build/Build/Products/Release-iphoneos/NingmengTranscribe.app Payload/
