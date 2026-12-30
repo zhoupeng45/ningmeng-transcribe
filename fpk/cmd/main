@@ -1,0 +1,107 @@
+#!/bin/bash
+
+APPDEST="${TRIM_APPDEST:-$(cd "$(dirname "$0")/.." && pwd)}"
+PKGVAR="${TRIM_PKGVAR:-${APPDEST}/var}"
+LOG_FILE="${PKGVAR}/info.log"
+PID_FILE="${PKGVAR}/app.pid"
+PORT="${TRIM_SERVICE_PORT:-8901}"
+SERVER="${APPDEST}/app/server/server.py"
+
+find_python() {
+    if [ -x /usr/bin/python3 ]; then
+        echo /usr/bin/python3
+    elif command -v python3 >/dev/null 2>&1; then
+        command -v python3
+    else
+        return 1
+    fi
+}
+
+log_msg() {
+    mkdir -p "${PKGVAR}"
+    echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "${LOG_FILE}"
+}
+
+check_process() { kill -0 "$1" 2>/dev/null; }
+
+status() {
+    if [ -f "${PID_FILE}" ]; then
+        pid=$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')
+        if [ -n "${pid}" ] && check_process "${pid}"; then
+            return 0
+        fi
+        rm -f "${PID_FILE}"
+    fi
+    return 1
+}
+
+start_process() {
+    if status; then return 0; fi
+    PY=$(find_python) || {
+        log_msg "ERROR: python3 not found"
+        echo "python3 not found" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"
+        return 1
+    }
+    if [ ! -f "${SERVER}" ]; then
+        log_msg "ERROR: server.py not found at ${SERVER}"
+        echo "server.py missing" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"
+        return 1
+    fi
+    mkdir -p "${PKGVAR}"
+    if (echo > /dev/tcp/127.0.0.1/"${PORT}") >/dev/null 2>&1; then
+        log_msg "ERROR: port ${PORT} already in use"
+        echo "启动失败：端口 ${PORT} 已被占用，请释放后重试。" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"
+        return 1
+    fi
+    log_msg "Starting on port ${PORT} with ${PY}"
+    TRIM_SERVICE_PORT="${PORT}" TRIM_PKGVAR="${PKGVAR}" nohup "${PY}" "${SERVER}" >> "${LOG_FILE}" 2>&1 &
+    pid=$!
+    printf "%s" "${pid}" > "${PID_FILE}"
+    local i=0
+    while [ $i -lt 24 ]; do
+        if ! check_process "${pid}"; then
+            log_msg "ERROR: process exited unexpectedly"
+            echo "启动失败：服务进程异常退出，请查看应用日志 info.log。" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"
+            rm -f "${PID_FILE}"
+            return 1
+        fi
+        if "${PY}" -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:${PORT}/api/health',timeout=1)" >/dev/null 2>&1; then
+            log_msg "Started successfully, pid=${pid}"
+            return 0
+        fi
+        sleep 0.5
+        i=$((i + 1))
+    done
+    log_msg "ERROR: service did not become ready on port ${PORT}"
+    echo "启动失败：服务在 ${PORT} 端口未就绪，请查看应用日志 info.log。" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"
+    kill -TERM "${pid}" >> "${LOG_FILE}" 2>&1
+    rm -f "${PID_FILE}"
+    return 1
+}
+
+stop_process() {
+    if [ -f "${PID_FILE}" ]; then
+        pid=$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')
+        if [ -n "${pid}" ] && check_process "${pid}"; then
+            log_msg "Stopping pid=${pid}"
+            kill -TERM "${pid}" >> "${LOG_FILE}" 2>&1
+            local i=0
+            while check_process "${pid}" && [ $i -lt 10 ]; do
+                sleep 1
+                i=$((i + 1))
+            done
+            if check_process "${pid}"; then
+                kill -KILL "${pid}" >> "${LOG_FILE}" 2>&1
+            fi
+        fi
+        rm -f "${PID_FILE}"
+    fi
+    return 0
+}
+
+case "$1" in
+start)   start_process || exit 1 ;;
+stop)    stop_process ;;
+status)  if status; then exit 0; else exit 3; fi ;;
+*)       exit 1 ;;
+esac

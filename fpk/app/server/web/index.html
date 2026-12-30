@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>柠萌转译</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <!-- 顶部栏：太阳/月亮皮肤切换 + 标题 + 设置 -->
+  <header class="topbar">
+    <button id="themeBtn" class="icon-btn" title="切换皮肤" aria-label="切换皮肤">
+      <svg id="themeIcon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></svg>
+    </button>
+    <div class="brand">
+      <span class="brand-name">柠萌转译</span>
+      <span class="brand-sub">离线语音转写</span>
+    </div>
+    <button id="settingsBtn" class="icon-btn" title="设置" aria-label="设置">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+    </button>
+  </header>
+
+  <!-- 顶部三张卡片切换 -->
+  <nav class="cards" id="tabCards">
+    <button class="card active" data-tab="live">
+      <span class="card-ico">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"></path></svg>
+      </span>
+      <span class="card-title">实时转译</span>
+      <span class="card-desc">短暂识别</span>
+    </button>
+    <button class="card" data-tab="file">
+      <span class="card-ico">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6M12 18v-6M9 15l3-3 3 3"></path></svg>
+      </span>
+      <span class="card-title">音频转写</span>
+      <span class="card-desc">会议记录</span>
+    </button>
+    <button class="card" data-tab="notes">
+      <span class="card-ico">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path><path d="M8 7h8M8 11h6"></path></svg>
+      </span>
+      <span class="card-title">时间戳记事</span>
+      <span class="card-desc"> Obsidian </span>
+    </button>
+  </nav>
+
+  <main class="panels">
+    <!-- ============ 功能一：实时转译 ============ -->
+    <section class="panel active" id="panel-live">
+      <div class="toolbar">
+        <button id="liveRecBtn" class="btn primary rec-btn" disabled>● 开始录音</button>
+        <button id="liveClearBtn" class="btn" disabled>清空</button>
+        <button id="liveSaveAudioBtn" class="btn" hidden>保存录音</button>
+      </div>
+      <div class="status-row">
+        <span id="liveStatus" class="status">正在初始化引擎…</span>
+      </div>
+      <div id="liveLid" class="lid" hidden></div>
+      <div class="live-player-wrap">
+        <button id="livePlayBtn" class="play-btn" hidden title="播放/暂停">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5v14l11-7z"></path></svg>
+        </button>
+      </div>
+      <div id="liveOut" class="out" contenteditable="true" spellcheck="false"><span class="empty">点击「开始录音」，或把音频文件拖到此处。识别全程在本机离线完成。</span></div>
+      <div class="hint">短句即时识别，适合随说随看。识别结果可直接编辑。</div>
+    </section>
+
+    <!-- ============ 功能二：音频转写 ============ -->
+    <section class="panel" id="panel-file">
+      <label class="dropzone" id="fileDrop">
+        <input type="file" id="fileInput" accept="audio/*,video/*" hidden>
+        <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"></path><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path></svg>
+        <div class="dz-title">点击选择音频 / 视频文件</div>
+        <div class="dz-sub">支持 mp3 / wav / m4a / aac / flac / ogg / mp4 等，或拖拽到此处</div>
+      </label>
+      <div id="fileInfo" class="file-info" hidden>
+        <div class="file-name" id="fileName"></div>
+        <div class="progress-wrap"><div class="progress-bar" id="fileProgress"></div></div>
+        <div class="status" id="fileStatus"></div>
+      </div>
+      <div class="save-block">
+        <label class="field-label">转写文字（可检查、编辑后保存）</label>
+        <textarea id="fileOut" class="out textarea" placeholder="识别结果会出现在这里，可直接修改…"></textarea>
+      </div>
+      <div class="save-row">
+        <input type="text" id="fileSaveName" class="input" placeholder="文件名（留空自动按年月日时间命名）">
+        <button id="fileSaveBtn" class="btn primary" disabled>保存 .md</button>
+      </div>
+      <div class="hint">自动按静音切分为可识别小段并整体转写；保存为 Markdown 文件。</div>
+    </section>
+
+    <!-- ============ 功能三：时间戳记事本 ============ -->
+    <section class="panel" id="panel-notes">
+      <div class="toolbar notes-toolbar">
+        <button id="notesRecBtn" class="btn primary rec-btn" disabled>● 开始识别</button>
+        <button id="notesClearBtn" class="btn">清空</button>
+        <div class="plus-group">
+          <button class="plus-btn" id="plus1" title="新建 .md 文件">＋<small>新建</small></button>
+          <button class="plus-btn" id="plus2" title="追加二级标题">＋<small>标题</small></button>
+          <button class="plus-btn" id="plus3" title="追加 时间戳---内容">＋<small>条目</small></button>
+        </div>
+      </div>
+      <div class="status-row"><span id="notesStatus" class="status"></span></div>
+      <label class="field-label">识别文字框（可自由编辑，供下方按钮使用）</label>
+      <textarea id="notesInput" class="out textarea" placeholder="实时识别的文字会进入这里，也可以自己输入或编辑…"></textarea>
+
+      <div class="doc-block">
+        <div class="doc-head">
+          <span class="field-label">文档预览</span>
+          <span class="doc-name" id="notesDocName">未命名</span>
+        </div>
+        <div class="doc-actions">
+          <input type="text" id="notesFileName" class="input" placeholder="文件名（留空按日期命名）">
+          <button id="notesSaveBtn" class="btn primary">保存 .md</button>
+        </div>
+        <pre id="notesPreview" class="doc-preview">（点击上方 ＋新建 开始）</pre>
+      </div>
+      <div class="hint">＋新建：新增 .md 文件 · ＋标题：用文字框内容作二级标题 · ＋条目：在标题下追加「时间----内容」</div>
+    </section>
+  </main>
+
+  <!-- 下载进度条 / 全局提示 -->
+  <div id="dlBar" class="dl-bar" hidden>
+    <div class="dl-text" id="dlText">下载模型…</div>
+    <div class="progress-wrap"><div class="progress-bar" id="dlProgress"></div></div>
+  </div>
+  <div id="toast" class="toast" hidden></div>
+
+  <!-- 设置抽屉 -->
+  <div id="settingsMask" class="mask" hidden>
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>设置</h2>
+        <button id="closeSettings" class="icon-btn">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="set-item">
+          <div class="set-title">引擎状态</div>
+          <div class="set-val" id="setEngine">初始化中…</div>
+        </div>
+        <div class="set-item" id="setDirItem">
+          <div class="set-title">文件存储位置</div>
+          <div class="set-val" id="setDir">—</div>
+          <button id="changeDirBtn" class="btn" hidden>更改目录</button>
+        </div>
+        <div class="set-item">
+          <div class="set-title">已安装模型</div>
+          <div id="modelList" class="model-list"></div>
+        </div>
+        <div class="set-item">
+          <div class="set-title">更新 / 下载语言模型</div>
+          <div class="set-sub">中文包已内置，其余语言按需下载。上游 tinyasr 更新模型后，可通过「导入模型」替换对应文件。</div>
+          <select id="modelSelect" class="input"></select>
+          <div class="row-btns">
+            <button id="downloadModelBtn" class="btn primary">下载所选模型</button>
+            <button id="importModelBtn" class="btn">导入模型文件</button>
+            <input type="file" id="importModelInput" accept=".gz,.tzf" hidden>
+          </div>
+        </div>
+        <div class="set-item">
+          <div class="set-title">关于</div>
+          <div class="set-sub">柠萌转译 · 基于 dkaraush/tinyasr（Apache-2.0）<br>识别全程在本机 WebAssembly 运行，音频不上传。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="engine/engine.js"></script>
+<script src="storage.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

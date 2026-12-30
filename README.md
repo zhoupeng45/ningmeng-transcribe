@@ -1,0 +1,99 @@
+# 柠萌转译
+
+基于开源项目 [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr)（Apache-2.0）的本地离线语音转译工具，包含 **飞牛 NAS 版** 与 **iOS 侧载版** 两个程序，共用同一套界面。
+
+识别全程在本机 WebAssembly 运行，音频不上传；首次需联网下载引擎与模型（中文包内置），之后完全离线。
+
+---
+
+## 三大功能区（顶部三张卡片切换）
+
+| 卡片 | 功能 |
+|---|---|
+| ① 实时转译 | 仿官网界面：开始/停止录音、语种识别占比、播放/保存录音、识别文字可编辑。适合短句随说随看。 |
+| ② 音频转写 | 上传音频/视频（或拖拽），自动按静音切分成可识别小段并整体转写；文字可检查编辑后保存为 `.md`，**文件名留空则自动按年月日时分秒命名**。适合会议记录。 |
+| ③ 时间戳记事 | 顶部实时识别 + 可编辑文字框 + 清空按钮；识别按钮旁三个加号：<br>＋新建：新增 `.md` 文件（默认日期命名，可改）<br>＋标题：用文字框内容追加二级标题 `## …`<br>＋条目：在标题下追加 `HH:MM---文字框内容`<br>生成格式仿 Obsidian：`# 日期` → `## 标题` → `时间----内容`。 |
+
+左上角 **太阳/月亮** 按钮切换「白底黑字 / 黑底白字」两套皮肤；界面按 iPhone 15 Pro Max 做过移动端优化。
+
+---
+
+## 一、飞牛版（fpk 应用包）
+
+飞牛版打包为标准的 **`.fpk` 本地应用**（与「柠檬书屋」同款，root 本地版，用开发者证书签名），无需 Docker：
+
+1. 在能联网的 Windows 机器上进入 `fpk/` 目录执行 `bash build.sh`：
+   - 自动拉取 tinyASR 引擎与中文模型包并内置进应用；
+   - 调用 `fnpack.exe build` 生成签名版 `dist/柠萌转译-1.0.0-root.fpk`。
+2. 在飞牛 NAS「应用中心 → 手动安装」选择该 `.fpk`。
+3. **安装向导会要求填写文件存储目录**（如 `/vol1/柠萌转译`），转写的 `.md` 与新下载的模型都存这里，程序自动建好文件夹。
+4. 安装后在桌面打开「柠萌转译」，手机与桌面浏览器均可使用（端口 8901）。
+5. 后续改存储目录：飞牛「应用设置 → 设置文件存储位置」；改完重启应用生效。
+
+> 若机器未导入开发者证书，先执行 `fnpack cert import -key developer.key -crt developer.crt`（证书私钥仅保存在本地，绝不入库）。
+> 附：`fnos/` 下仍保留 Docker 部署方式作为备选，但推荐直接用 fpk。
+
+---
+
+## 二、iOS 侧载版（柠萌转译）
+
+### 为什么需要云端编译
+生成可安装的 `.ipa` 必须在 macOS + Xcode 上把 Swift 代码编译成 arm64 可执行文件，Windows / Linux 无法完成。本项目提供了 **GitHub Actions 云端自动编译** 工作流，你无需 Mac、无需付费开发者账号。
+
+### 步骤
+1. 在 GitHub 新建一个空仓库，把整个 `ningmeng/` 目录推送上去并开启 Actions。
+2. 进入仓库 **Actions** → 左侧选择 `构建柠萌转译 IPA` → **Run workflow**。
+3. 等待约 3–6 分钟，在运行详情底部下载产物 `柠萌转译-未签名.ipa`。
+4. 用 **全能签**（或爱思助手等）导入该 IPA，选择你的证书签名后安装到 iPhone。
+5. 首次打开：`设置 → 通用 → VPN与设备管理` 信任证书；允许麦克风权限。
+6. App 会自动在「文件」App 的 `我的iPhone/柠萌转译` 建立文件夹，`.md` 文件与新下载的模型都存在这里，方便管理。
+
+### 本地有 Mac 的话
+```bash
+brew install xcodegen
+sh fnos/fetch-assets.sh
+cd ios && xcodegen generate
+# 用 Xcode 打开 NingmengTranscribe.xcodeproj，选择真机，Product → Archive 导出后签名
+```
+
+---
+
+## 三、模型更新（跟随 tinyASR 上游）
+
+上游发布新模型时，无需重新编译程序：
+
+- **方式 A（推荐）**：在 App 内 `设置 → 更新/下载语言模型` 选择对应语言包下载。中文包内置于 `web/models/zh.tzf.gz`，直接替换该文件即可更新中文模型。
+- **方式 B**：`设置 → 导入模型文件`，选择官方 `.tzf.gz` 文件导入，程序会存入用户数据目录的 `models/`，覆盖同名内置模型（飞牛刷新页面生效，iOS 重启 App 生效）。
+- 也可以在部署/构建前手动运行 `sh fnos/fetch-assets.sh` 重新拉取最新引擎与中文包。
+
+引擎与模型文件对照（来自官方仓库）：
+
+| 文件 | 用途 |
+|---|---|
+| `web/wasm/tinyasr*.wasm`（4 个） | WebAssembly 识别引擎（单线程/多线程、SIMD/Relaxed SIMD） |
+| `web/models/zh.tzf.gz` | 中文识别模型（内置，约 35.5 MB） |
+| `web/models/silero_vad.onnx.gz` | 静音检测 / 自动切段 |
+| `web/models/tinylid.bin.gz` | 语种识别 |
+| `web/models/tinypar.tpar.gz` | 长文本自动分段 |
+
+其余语言包按官方 `models/` 目录文件名下载/导入即可，程序设置页已列出多语言选项。
+
+---
+
+## 目录结构
+
+```
+ningmeng/
+├── web/                 # 共享前端（飞牛与 iOS 共用）
+│   ├── index.html / styles.css / app.js / storage.js / sw.js
+│   ├── engine/          # tinyASR WebAssembly worker 与主线程封装
+│   ├── wasm/            # 4 个 wasm 引擎（构建时拉取）
+│   └── models/          # 中文包 + VAD + 语种识别 + 分段（构建时拉取）
+├── fpk/                 # 飞牛版：签名 fpk 应用包（manifest/cmd/wizard/config + Python 服务 + fnpack）
+├── fnos/                # 备选：Docker 部署（Node 服务 + Dockerfile + compose）
+├── ios/                 # iOS 版：Swift 原生壳 + XcodeGen 工程配置
+└── .github/workflows/   # 云端编译未签名 IPA 工作流
+```
+
+## 许可
+界面与封装代码自用；核心识别引擎与模型来自 [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr)，Apache License 2.0。

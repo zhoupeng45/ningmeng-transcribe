@@ -1,0 +1,21 @@
+[
+  {
+    "stepTitle": "设置文件存储位置",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "修改后需重启应用生效。转写 .md 文件与新下载的模型都会存放在此目录。"
+      },
+      {
+        "type": "text",
+        "field": "wizard_storage_dir",
+        "label": "文件存储目录（绝对路径）",
+        "initValue": "/vol1/柠萌转译",
+        "rules": [
+          { "required": true, "message": "请输入文件存储目录" },
+          { "pattern": "^/vol[0-9]+/.+", "message": "请填写以 /vol数字/ 开头的绝对路径，例如 /vol1/柠萌转译" }
+        ]
+      }
+    ]
+  }
+]

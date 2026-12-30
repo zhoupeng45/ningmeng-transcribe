@@ -1,0 +1,32 @@
+# 柠萌转译 · iOS 工程（用 XcodeGen 生成 .xcodeproj）
+# 本地生成：xcodegen generate && open NingmengTranscribe.xcodeproj
+name: NingmengTranscribe
+options:
+  bundleIdPrefix: com.ningmeng
+  deploymentTarget:
+    iOS: "15.0"
+  XcodeVersion: "15.0"
+settings:
+  base:
+    PRODUCT_NAME: NingmengTranscribe
+    PRODUCT_BUNDLE_IDENTIFIER: com.ningmeng.transcribe
+    INFOPLIST_FILE: App/Info.plist
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_IDENTITY: ""
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    GENERATE_INFOPLIST_FILE: NO
+targets:
+  NingmengTranscribe:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - "Info.plist"
+      # 整个 web 目录作为文件夹引用，保留 web/index.html、web/engine、web/wasm、web/models 结构
+      - path: ../web
+        type: folder
+        name: web

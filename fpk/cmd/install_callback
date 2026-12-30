@@ -1,0 +1,21 @@
+#!/bin/bash
+### 安装后：把安装向导选择的存储目录写入 config.json
+set -e
+PKGVAR="${TRIM_PKGVAR:-$(cd "$(dirname "$0")/../var" && pwd 2>/dev/null || echo /tmp)}"
+mkdir -p "${PKGVAR}"
+CFG="${PKGVAR}/config.json"
+DIR="${wizard_storage_dir:-}"
+if [ -n "${DIR}" ]; then
+    mkdir -p "${DIR}/models"
+    python3 - "$CFG" "$DIR" <<'PYEOF'
+import json, sys
+cfg, d = sys.argv[1], sys.argv[2]
+try:
+    data = json.load(open(cfg, encoding="utf-8"))
+except Exception:
+    data = {}
+data["baseDir"] = d
+json.dump(data, open(cfg, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+fi
+exit 0
