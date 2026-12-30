@@ -6,49 +6,55 @@
 (function (global) {
   "use strict";
 
+  // langs 为 tinyasr 引擎接受的精确语种码（与官方 web/index.html 保持一致）
   const MODELS = [
-    { file: "zh.tzf", name: "中文（简体/繁体）", langs: ["zh"], mb: 35.5, builtin: true },
+    { file: "zh.tzf", name: "中文（简体/繁体）", langs: ["zh-Hans", "zh-Hant"], mb: 35.5, builtin: true },
     { file: "yue.tzf", name: "粤语", langs: ["yue"], mb: 37.9 },
     { file: "en-ru-uk.tzf", name: "英语 / 俄语 / 乌克兰语", langs: ["en", "ru", "uk"], mb: 33.4 },
-    { file: "en-es-it-pt.tzf", name: "英语 / 西班牙语 / 意大利语 / 葡萄牙语", langs: ["en", "es", "it", "pt"], mb: 32.2 },
-    { file: "ja.tzf", name: "日语", langs: ["ja"], mb: 37.0 },
+    { file: "en-es-it-pt.tzf", name: "英语 / 西班牙语 / 意大利语 / 葡萄牙语", langs: ["es", "it", "pt"], mb: 32.2 },
+    { file: "ja.tzf", name: "日语", langs: ["ja", "ja-Hira", "ja-Kana"], mb: 37.0 },
     { file: "ko.tzf", name: "韩语", langs: ["ko"], mb: 36.0 },
-    { file: "fr-de.tzf", name: "法语 / 德语", langs: ["fr", "de"], mb: 32.7 },
+    { file: "fr-de.tzf", name: "法语 / 德语", langs: ["fr", "de"], mb: 32.3 },
     { file: "ar.tzf", name: "阿拉伯语（含方言）", langs: ["ar", "ar-EG", "ar-Levantine", "ar-Gulf", "ar-IQ", "ar-MA", "ar-DZ", "ar-TN", "ar-LY", "ar-SD", "ar-YE", "ar-MR"], mb: 31.3 },
-    { file: "hi-mr-ur.tzf", name: "印地语 / 马拉地语 / 乌尔都语", langs: ["hi", "mr", "ur"], mb: 31.8 },
+    { file: "hi-mr-ur.tzf", name: "印地语 / 马拉地语 / 乌尔都语", langs: ["hi", "hi-Deva", "mr", "mr-Deva", "ur"], mb: 31.8 },
     { file: "id-ms.tzf", name: "印尼语 / 马来语", langs: ["id", "ms"], mb: 31.3 },
     { file: "tr-az.tzf", name: "土耳其语 / 阿塞拜疆语", langs: ["tr", "az"], mb: 31.3 },
     { file: "vi.tzf", name: "越南语", langs: ["vi"], mb: 35.1 },
     { file: "th-lo.tzf", name: "泰语 / 老挝语", langs: ["th", "lo"], mb: 35.1 },
     { file: "pl-cs-sk.tzf", name: "波兰语 / 捷克语 / 斯洛伐克语", langs: ["pl", "cs", "sk"], mb: 31.8 },
-    { file: "nl-sv-no-da-is-af.tzf", name: "荷兰 / 瑞典 / 挪威 / 丹麦 / 冰岛 / 南非语", langs: ["nl", "sv", "no", "da", "is", "af"], mb: 36.5 },
+    { file: "nl-sv-no-da-is-af.tzf", name: "荷兰 / 瑞典 / 挪威 / 丹麦 / 冰岛 / 南非语", langs: ["nl", "sv", "no-Bokmål", "no-Nynorsk", "da", "is", "af"], mb: 36.5 },
     { file: "ro-sq.tzf", name: "罗马尼亚语 / 阿尔巴尼亚语", langs: ["ro", "sq"], mb: 35.1 },
     { file: "el.tzf", name: "希腊语", langs: ["el"], mb: 34.2 },
-    { file: "he.tzf", name: "希伯来语", langs: ["he"], mb: 36.0 },
+    { file: "he.tzf", name: "希伯来语", langs: ["he"], mb: 36.1 },
     { file: "fa.tzf", name: "波斯语", langs: ["fa"], mb: 35.8 },
     { file: "uz.tzf", name: "乌兹别克语", langs: ["uz-Latn", "uz-Latin-Russian", "uz-Cyrl"], mb: 34.2 },
     { file: "kk-ky.tzf", name: "哈萨克语 / 吉尔吉斯语", langs: ["kk", "ky"], mb: 36.0 },
-    { file: "bg-sr-hr-bs-sl-mk.tzf", name: "保加利亚 / 塞尔维亚 / 克罗地亚 / 波斯尼亚 / 斯洛文尼亚 / 马其顿语", langs: ["bg", "sr", "hr", "bs", "sl", "mk"], mb: 35.1 },
-    { file: "hu-fi-et.tzf", name: "匈牙利 / 芬兰 / 爱沙尼亚语", langs: ["hu", "fi", "et"], mb: 36.5 },
+    { file: "bg-sr-hr-bs-sl-mk.tzf", name: "保加利亚 / 塞尔维亚 / 克罗地亚 / 波斯尼亚 / 斯洛文尼亚 / 马其顿语", langs: ["bg", "sr", "sr_latn", "hr", "bs", "sl", "mk"], mb: 35.8 },
+    { file: "hu-fi-et.tzf", name: "匈牙利 / 芬兰 / 爱沙尼亚语", langs: ["hu", "fi", "et"], mb: 36.2 },
     { file: "ta-te-kn-ml.tzf", name: "泰米尔 / 泰卢固 / 卡纳达 / 马拉雅拉姆语", langs: ["ta", "te", "kn", "ml"], mb: 37.0 },
     { file: "gu-bn-pa-si-or-as.tzf", name: "古吉拉特 / 孟加拉 / 旁遮普 / 僧伽罗 / 奥里亚 / 阿萨姆语", langs: ["gu", "bn", "pa", "si", "or", "as"], mb: 36.5 },
-    { file: "en-km.tzf", name: "英语 / 高棉语", langs: ["en", "km"], mb: 30.1 },
-    { file: "en-fa.tzf", name: "英语 / 波斯语", langs: ["en", "fa"], mb: 30.1 },
+    { file: "en-km.tzf", name: "英语 / 高棉语", langs: ["km"], mb: 30.1 },
     { file: "ka-hy.tzf", name: "格鲁吉亚语 / 亚美尼亚语", langs: ["ka", "hy"], mb: 35.1 },
-    { file: "tt-ba.tzf", name: "鞑靼语 / 巴什基尔语", langs: ["tt", "ba"], mb: 35.1 },
+    { file: "tt-ba.tzf", name: "鞑靼语 / 巴什基尔语", langs: ["tt", "ba"], mb: 36.0 },
     { file: "am.tzf", name: "阿姆哈拉语", langs: ["am"], mb: 35.0 },
     { file: "my.tzf", name: "缅甸语", langs: ["my"], mb: 34.2 },
     { file: "mn.tzf", name: "蒙古语", langs: ["mn"], mb: 35.0 },
     { file: "tg.tzf", name: "塔吉克语", langs: ["tg"], mb: 35.0 },
-    { file: "tk.tzf", name: "土库曼语", langs: ["tk"], mb: 35.1 },
+    { file: "tk.tzf", name: "土库曼语", langs: ["tk"], mb: 35.0 },
     { file: "be.tzf", name: "白俄罗斯语", langs: ["be"], mb: 35.1 },
+    { file: "bn.tzf", name: "孟加拉语", langs: ["bn"], mb: 34.2 },
     { file: "lt-lv.tzf", name: "立陶宛语 / 拉脱维亚语", langs: ["lt", "lv"], mb: 35.1 },
-    { file: "ku.tzf", name: "库尔德语", langs: ["ku"], mb: 35.1 }
+    { file: "ku.tzf", name: "库尔德语", langs: ["ku-Kurmanji", "ku-Sorani"], mb: 35.1 }
   ];
 
   // 语言代码 -> 可用的模型（用于自动检测后选出正确模型）
   const LANG_TO_MODEL = {};
-  MODELS.forEach(m => m.langs.forEach(l => { LANG_TO_MODEL[l] = m.file; }));
+  const LANG_BASE = l => (l || "").split("-")[0].toLowerCase();
+  MODELS.forEach(m => m.langs.forEach(l => {
+    LANG_TO_MODEL[l] = m.file;
+    if (!LANG_TO_MODEL[LANG_BASE(l)]) LANG_TO_MODEL[LANG_BASE(l)] = m.file;
+  }));
+  const CODES = { nn: "no-Nynorsk", kmr: "ku-Kurmanji", ckb: "ku-Sorani" };
 
   const BASE = "models/";
   const WASM_BASE = "wasm/";
@@ -137,6 +143,10 @@
         threads > 1 ? this._pickWasm("tinyasr-mt").catch(() => null) : null
       ]);
 
+      // 主 Worker 与语种识别 Worker 各自需要一份 mt，postMessage 的 transfer 列表
+      // 会 detach ArrayBuffer，因此必须在转移之前先复制，否则第二个 Worker 会报错。
+      const lidMt = mt ? mt.slice(0) : null;
+
       this._worker = this._engineWorker(src.worker);
       this._worker.onmessage = ev => this._onWorkerMessage(ev.data);
       this._worker.onerror = e => this.onError("识别引擎错误: " + (e.message || e));
@@ -148,8 +158,8 @@
       this._lid.onmessage = ev => this._onLidMessage(ev.data);
       this._lid.onerror = e => console.warn("语种识别错误", e);
       this._lid.postMessage({
-        type: "init", wasm: lidWasm, mt, threads, helper: src.helper, model: lidModel
-      }, [lidWasm, lidModel].concat(mt ? [mt] : []));
+        type: "init", wasm: lidWasm, mt: lidMt, threads, helper: src.helper, model: lidModel
+      }, [lidWasm, lidModel].concat(lidMt ? [lidMt] : []));
 
       await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error("引擎初始化超时")), 30000);
@@ -240,16 +250,31 @@
       this._lid.postMessage({ type: "predict", id, x: pcm }, [pcm.buffer]);
     }
 
+    // 把 tinylid 语种码或空值解析为该模型接受的精确语种码
+    // （tinyasr 要求每次识别明确指定且仅指定一个语种，否则报错）
+    resolveLang(file, lang) {
+      const M = this.models.find(m => m.file === file);
+      if (!M) return lang || "zh-Hans";
+      lang = CODES[lang] || lang;
+      if (lang && M.langs.includes(lang)) return lang;
+      const variants = M.langs.filter(t => LANG_BASE(t) === LANG_BASE(lang));
+      if (variants.length) {
+        let picked = null;
+        try { picked = localStorage.getItem("tinyasr.variant." + LANG_BASE(lang)); } catch (_) {}
+        return variants.includes(picked) ? picked : variants[0];
+      }
+      return M.langs[0] || "zh-Hans";
+    }
+
     // 根据语言代码找到包含它的模型
     modelForLang(lang) {
-      const base = (lang || "").split("-")[0];
-      return LANG_TO_MODEL[lang] || LANG_TO_MODEL[base] || "zh.tzf";
+      return LANG_TO_MODEL[lang] || LANG_TO_MODEL[LANG_BASE(lang)] || "zh.tzf";
     }
 
     // 实时识别：开始
     async startStream(file, lang) {
       await this.ensureModel(file);
-      this._worker.postMessage({ type: "start", file, lang: lang || "" });
+      this._worker.postMessage({ type: "start", file, lang: this.resolveLang(file, lang) });
     }
 
     // 实时识别：喂入 16kHz mono Float32 音频块
@@ -260,7 +285,7 @@
     // 实时识别：语言切换后重放已录制的块
     replay(file, lang, chunks, finish) {
       const bufs = chunks.map(c => c.buffer);
-      this._worker.postMessage({ type: "replay", file, lang, chunks, finish }, bufs);
+      this._worker.postMessage({ type: "replay", file, lang: this.resolveLang(file, lang), chunks, finish }, bufs);
     }
 
     // 实时识别：结束
@@ -271,7 +296,7 @@
     // 文件转写：整段 16kHz mono Float32
     async transcribeFile(file, lang, pcm) {
       await this.ensureModel(file);
-      this._worker.postMessage({ type: "file", file, lang: lang || "", x: pcm }, [pcm.buffer]);
+      this._worker.postMessage({ type: "file", file, lang: this.resolveLang(file, lang), x: pcm }, [pcm.buffer]);
     }
   }
 

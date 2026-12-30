@@ -7,7 +7,7 @@ onmessage = async ev => {
     const b = new Uint8Array(m.model), p = ex.tinylid_alloc(b.length);
     mem().set(b, p);
     h = ex.tinylid_load(p, b.length); ex.tinylid_dealloc(p, b.length);
-    if (H) ex.tinylid_set_parallel_for(h, ex.tinylid_web_parallel_for(), 0, H + 1);
+    if (H && ex.tinyasr_web_parallel_for) ex.tinylid_set_parallel_for(h, ex.tinyasr_web_parallel_for(), 0, H + 1);
     n = ex.tinylid_num_languages(h);
     const langs = [];
     for (let i = 0; i < n; i++) langs.push(str(ex.tinylid_language(h, i)));

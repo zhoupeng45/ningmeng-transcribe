@@ -46,7 +46,13 @@
 
   /* ---------------- 引擎 ---------------- */
   const engine = new TinyASREngine({
-    onStatus: s => { $("liveStatus").textContent = s; $("setEngine").textContent = s; },
+    onStatus: s => {
+      $("liveStatus").textContent = s; $("setEngine").textContent = s;
+      if (s.indexOf("转写完成") === 0 && fileBusy) {
+        fileBusy = false; setFileMode(false); $("fileSaveBtn").disabled = false;
+        $("fileStatus").textContent = s;
+      }
+    },
     onDownload: d => {
       const bar = $("dlBar");
       if (!d.done) {
@@ -75,7 +81,14 @@
       $("liveLid").hidden = false;
       $("liveLid").textContent = "语种识别：" + arr.filter(x => x[1] > 0.01).map(x => `${x[0]} ${(x[1] * 100).toFixed(0)}%`).join(" · ");
     },
-    onError: e => { toast(e); $("liveStatus").textContent = "错误：" + e; }
+    onError: e => {
+      toast(e); $("liveStatus").textContent = "错误：" + e;
+      if (fileBusy) {
+        fileBusy = false; setFileMode(false);
+        $("fileStatus").textContent = "识别失败：" + e;
+        $("fileSaveBtn").disabled = true;
+      }
+    }
   });
 
   /* ---------------- 录音器（16kHz mono Float32） ---------------- */
@@ -88,20 +101,26 @@
       this.ctx = new AC();
       const src = this.ctx.createMediaStreamSource(this.stream);
       this.proc = this.ctx.createScriptProcessor(4096, 1, 1);
-      this.resampler = 16000 / this.ctx.sampleRate;
+      // 按设备真实采样率线性插值重采样到 16kHz mono
+      this.ratio = this.ctx.sampleRate / 16000;
+      this._inBuf = []; this._inCount = 0; this._consumed = 0; this._outPos = 0;
       this._buf = [];
       this.proc.onaudioprocess = e => {
         if (!this.recording) return;
         const input = e.inputBuffer.getChannelData(0);
-        for (let i = 0; i < input.length; i++) {
-          const pos = i * this.resampler;
-          const i0 = Math.floor(pos);
-          const frac = pos - i0;
-          const a = this._prev !== undefined ? this._prev : input[0];
-          const b = input[i];
-          this._buf.push(a + (b - a) * 0.5);
-          this._prev = b;
+        for (let i = 0; i < input.length; i++) this._inBuf.push(input[i]);
+        this._inCount += input.length;
+        while ((this._outPos + 1) * this.ratio <= this._inCount) {
+          const srcPos = this._outPos * this.ratio;
+          const i0 = Math.floor(srcPos);
+          const frac = srcPos - i0;
+          const a = this._inBuf[i0 - this._consumed] || 0;
+          const b = this._inBuf[i0 + 1 - this._consumed] || a;
+          this._buf.push(a + (b - a) * frac);
+          this._outPos++;
         }
+        const drop = Math.floor(this._outPos * this.ratio) - this._consumed;
+        if (drop > 0) { this._inBuf.splice(0, drop); this._consumed += drop; }
         while (this._buf.length >= 8000) {
           const chunk = new Float32Array(this._buf.splice(0, 8000));
           this.chunks.push(chunk);
@@ -221,7 +240,7 @@
   };
 
   /* ---------------- 功能二：音频转写 ---------------- */
-  let filePcm = null;
+  let filePcm = null, fileBusy = false;
   async function handleAudioFile(file) {
     $("fileInfo").hidden = false;
     $("fileName").textContent = file.name;
@@ -229,14 +248,14 @@
     $("fileStatus").textContent = "正在解码音频…";
     $("fileSaveBtn").disabled = true;
     $("fileOut").value = "";
+    fileBusy = true;
     try {
       const buf = await file.arrayBuffer();
       filePcm = await decodeTo16kMono(buf);
       $("fileStatus").textContent = "正在切段并识别（纯本地）…";
       await engine.transcribeFile(liveModel, "", filePcm);
-      setFileMode(false);
-      $("fileSaveBtn").disabled = false;
     } catch (e) {
+      fileBusy = false;
       setFileMode(false);
       $("fileStatus").textContent = "识别失败：" + e.message;
       toast("识别失败：" + e.message);
