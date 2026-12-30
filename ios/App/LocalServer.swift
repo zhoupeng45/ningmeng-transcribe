@@ -92,7 +92,7 @@ final class LocalServer {
 
     private func serveGET(client: Int32, path: String) {
         var rel = path == "/" ? "index.html" : String(path.dropFirst())
-        if rel.contains("..") { sendStatus(client: 403, "forbidden"); return }
+        if rel.contains("..") { sendStatus(client: client, 403, "forbidden"); return }
         var fileURL: URL?
         if rel.hasPrefix("models/") {
             let name = String(rel.dropFirst("models/".count))
@@ -104,7 +104,7 @@ final class LocalServer {
         }
         guard let url = fileURL, FileManager.default.fileExists(atPath: url.path),
               let data = try? Data(contentsOf: url) else {
-            sendStatus(client: 404, "not found: \(rel)")
+            sendStatus(client: client, 404, "not found: \(rel)")
             return
         }
         sendResponse(client: client, status: 200, type: mime(url.pathExtension), data: data)
