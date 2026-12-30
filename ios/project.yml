@@ -5,7 +5,6 @@ options:
   bundleIdPrefix: com.ningmeng
   deploymentTarget:
     iOS: "15.0"
-  XcodeVersion: "15.0"
 settings:
   base:
     PRODUCT_NAME: NingmengTranscribe
