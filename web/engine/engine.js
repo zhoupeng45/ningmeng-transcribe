@@ -194,11 +194,12 @@
     }
 
     // 下载并加载某个模型（含 gzip 解压与缓存）
-    ensureModel(file, onProgress) {
+    // silent=true 时静默加载（用于启动时预载内置中文包，不弹下载提示）
+    ensureModel(file, onProgress, silent) {
       if (this.loaded[file]) return Promise.resolve();
       if (this.loading[file]) return this.loading[file];
       const meta = this.models.find(m => m.file === file) || { file, name: file, mb: 35 };
-      this.onDownload({ done: false, file, name: meta.name, mb: meta.mb });
+      if (!silent) this.onDownload({ done: false, file, name: meta.name, mb: meta.mb, builtin: !!meta.builtin });
       const p = (async () => {
         try {
           const resp = await fetchModelFile(BASE + file);
@@ -212,7 +213,7 @@
           });
           this._worker.postMessage({ type: "model", file, buf: plain }, [plain]);
           await done;
-          this.onDownload({ done: true, file });
+          if (!silent) this.onDownload({ done: true, file });
         } catch (e) {
           this.onDownload({ done: true, error: e.message });
           this.onError("模型加载失败: " + e.message);

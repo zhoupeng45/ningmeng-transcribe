@@ -161,10 +161,24 @@ body {
 .doc-preview {
   margin: 10px 0 0; padding: 14px 16px; min-height: 140px; max-height: 45vh; overflow: auto;
   background: var(--surface); border: 1px solid var(--line); border-radius: 13px;
-  font: 15px/1.7 inherit; white-space: pre-wrap; word-break: break-word;
+  font: 15px/1.7 inherit; word-break: break-word;
 }
-.doc-preview .doc-title { color: var(--date-color); font-size: 20px; font-weight: 600; }
-.doc-preview .h2 { color: var(--title-color); font-size: 18px; font-weight: 600; }
+.doc-preview .doc-empty { color: var(--muted); font-size: 13px; }
+.doc-preview .doc-h1 {
+  color: var(--date-color); font-size: 21px; font-weight: 700;
+  padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--line);
+}
+.doc-preview .doc-h2 {
+  color: var(--title-color); font-size: 17px; font-weight: 600;
+  margin: 14px 0 6px; padding-left: 9px; border-left: 3px solid var(--accent);
+}
+.doc-preview .doc-h2:first-of-type { margin-top: 4px; }
+.doc-preview .doc-entry { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; }
+.doc-preview .doc-time {
+  flex: none; font-size: 12px; font-variant-numeric: tabular-nums;
+  color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 1px 6px;
+}
+.doc-preview .doc-text { white-space: pre-wrap; }
 
 /* 下载进度条 */
 .dl-bar {
@@ -201,7 +215,11 @@ body {
 .model-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .model-chip { font-size: 11px; padding: 4px 9px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--line); }
 .row-btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-#modelSelect { width: 100%; margin-top: 4px; }
+#modelSelect, #dirSelect { width: 100%; margin-top: 4px; }
+#confirmMask { align-items: center; padding: 16px; }
+.confirm-sheet { max-width: 420px; border-radius: 18px; }
+.confirm-sheet .row-btns { flex-direction: column; }
+.confirm-sheet .row-btns .btn { width: 100%; }
 
 /* 桌面端更宽松 */
 @media (min-width: 720px) {

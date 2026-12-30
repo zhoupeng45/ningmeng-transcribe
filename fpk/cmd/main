@@ -58,7 +58,13 @@ start_process() {
         return 1
     fi
     log_msg "Starting on port ${PORT} with ${PY}"
-    TRIM_SERVICE_PORT="${PORT}" TRIM_PKGVAR="${PKGVAR}" nohup "${PY}" "${SERVER}" >> "${LOG_FILE}" 2>&1 &
+    # 透传安装向导选定的存储目录（飞牛会把 wizard/* 字段作为环境变量注入到 cmd 脚本）
+    if [ -n "${wizard_storage_dir:-}" ]; then
+        log_msg "Wizard storage dir: ${wizard_storage_dir}"
+    fi
+    TRIM_SERVICE_PORT="${PORT}" TRIM_PKGVAR="${PKGVAR}" \
+    TRIM_WIZARD_DIR="${wizard_storage_dir:-}" \
+    nohup "${PY}" "${SERVER}" >> "${LOG_FILE}" 2>&1 &
     pid=$!
     printf "%s" "${pid}" > "${PID_FILE}"
     local i=0

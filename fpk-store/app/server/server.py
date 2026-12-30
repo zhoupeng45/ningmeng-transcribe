@@ -58,9 +58,16 @@ def load_config():
             cfg = json.load(f)
     except Exception:
         pass
-    base = cfg.get("baseDir")
+    base = cfg.get("baseDir") if cfg.get("userChosen") else None
     if not base or not os.path.isdir(base):
-        base = os.environ.get("DATA_DIR") or os.path.join(PKGVAR, "data")
+        # 安装向导选定的目录（由 cmd/main 透传）优先于默认目录
+        base = (
+            os.environ.get("TRIM_WIZARD_DIR")
+            or os.environ.get("wizard_storage_dir")
+            or os.environ.get("DATA_DIR")
+            or cfg.get("baseDir")
+            or os.path.join(PKGVAR, "data")
+        )
     try:
         os.makedirs(base, exist_ok=True)
         os.makedirs(os.path.join(base, "models"), exist_ok=True)
@@ -181,9 +188,28 @@ class Handler(BaseHTTPRequestHandler):
                     d = body["baseDir"]
                     os.makedirs(d, exist_ok=True)
                     config["baseDir"] = d
+                    config["userChosen"] = True
                     os.makedirs(os.path.join(d, "models"), exist_ok=True)
                     save_config(config)
                 return self.send_json({"ok": True, "baseDir": config["baseDir"]})
+
+            # 列出可选择的根目录（/vol1、/vol2 …），供设置页切换存储位置
+            if pathname == "/api/dirs":
+                # 扫描 /vol1 /vol2 ... 下的一级目录作为候选
+                candidates = []
+                try:
+                    for r in sorted(os.listdir("/")):
+                        if re.match(r"^vol\d+$", r):
+                            rp = os.path.join("/", r)
+                            if os.path.isdir(rp):
+                                candidates.append(rp)
+                                for sub in sorted(os.listdir(rp)):
+                                    sp = os.path.join(rp, sub)
+                                    if os.path.isdir(sp) and not sub.startswith("."):
+                                        candidates.append(sp)
+                except Exception:
+                    pass
+                return self.send_json({"dirs": candidates, "baseDir": config["baseDir"]})
 
             if pathname == "/api/files" and self.command == "GET":
                 files = []

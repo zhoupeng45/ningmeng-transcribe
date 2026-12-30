@@ -60,6 +60,10 @@
         body: JSON.stringify({ baseDir: dir })
       });
       return r.json();
+    },
+    async listDirs() {
+      const r = await fetch("api/dirs");
+      return r.json();
     }
   };
 

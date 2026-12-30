@@ -57,12 +57,14 @@
       const bar = $("dlBar");
       if (!d.done) {
         bar.hidden = false;
-        $("dlText").textContent = `正在下载模型「${d.name || d.file}」约 ${d.mb || "?"} MB（仅首次，之后离线使用）…`;
+        $("dlText").textContent = d.builtin
+          ? `正在加载内置中文模型「${d.name || d.file}」（本地离线，无需下载）…`
+          : `正在下载模型「${d.name || d.file}」约 ${d.mb || "?"} MB（仅首次，之后离线使用）…`;
         $("dlProgress").style.width = "0%";
       } else {
         $("dlProgress").style.width = "100%";
         setTimeout(() => { bar.hidden = true; }, 700);
-        if (d.error) toast("模型下载失败：" + d.error);
+        if (d.error) toast("模型加载失败：" + d.error);
         else { toast("模型就绪"); renderModelList(); }
       }
     },
@@ -323,26 +325,65 @@
   /* ---------------- 功能三：时间戳记事本 ---------------- */
   // 文档结构：{ title, lines: [ {type:'h2', text} | {type:'entry', text} ] }
   let doc = null;
+  function saveNotesDoc() {
+    if (!doc) { toast("请先点击 ＋新建 建立文档"); return false; }
+    const name = (cleanName($("notesFileName").value) || shortDate()) + ".md";
+    doc.title = name;
+    const content = `# ${name.replace(/\.md$/, "")}\n\n` + doc.lines.map(l =>
+      l.type === "h2" ? `## ${l.text}` : l.text
+    ).join("\n");
+    return NingmengStorage.saveFile(name, content).then(() => {
+      toast("已保存 " + name);
+      return true;
+    }).catch(e => { toast("保存失败：" + e.message); return false; });
+  }
+  // 所见即所得渲染：不显示 # / ## 等 Markdown 符号，直接呈现排版效果
   function renderDoc() {
     const pre = $("notesPreview");
-    if (!doc) { pre.textContent = "（点击上方 ＋新建 开始）"; $("notesDocName").textContent = "未命名"; return; }
+    if (!doc) { pre.innerHTML = '<span class="doc-empty">（点击上方 ＋新建 开始）</span>'; $("notesDocName").textContent = "未命名"; return; }
     $("notesDocName").textContent = doc.title;
     $("notesFileName").value = doc.title.replace(/\.md$/, "");
-    let html = `<span class="doc-title"># ${esc(doc.title.replace(/\.md$/, ""))}</span>\n\n`;
+    let html = `<div class="doc-h1">${esc(doc.title.replace(/\.md$/, ""))}</div>`;
     for (const line of doc.lines) {
-      if (line.type === "h2") html += `<span class="h2">## ${esc(line.text)}</span>\n`;
-      else html += `${esc(line.text)}\n`;
+      if (line.type === "h2") html += `<div class="doc-h2">${esc(line.text)}</div>`;
+      else {
+        const m = String(line.text).match(/^(\d{2}:\d{2})---(.*)$/);
+        html += m
+          ? `<div class="doc-entry"><span class="doc-time">${m[1]}</span><span class="doc-text">${esc(m[2])}</span></div>`
+          : `<div class="doc-entry"><span class="doc-text">${esc(line.text)}</span></div>`;
+      }
     }
     pre.innerHTML = html;
+    pre.scrollTop = pre.scrollHeight;
   }
   renderDoc();
 
-  $("plus1").onclick = () => {
+  function newDoc() {
     const name = (cleanName($("notesFileName").value) || shortDate()) + ".md";
     doc = { title: name, lines: [] };
     $("notesFileName").value = name.replace(/\.md$/, "");
     renderDoc();
     toast("已新建 " + name);
+  }
+  // ＋新建：若当前预览已有内容，先询问是否保存
+  $("plus1").onclick = () => {
+    if (doc && doc.lines.length) {
+      $("confirmText").textContent = `当前文档「${doc.title}」已有 ${doc.lines.length} 条内容，是否先保存再新建？`;
+      $("confirmMask").hidden = false;
+    } else newDoc();
+  };
+  $("closeConfirm").onclick = () => { $("confirmMask").hidden = true; };
+  $("confirmCancelNew").onclick = () => { $("confirmMask").hidden = true; };
+  $("confirmDiscardNew").onclick = () => { $("confirmMask").hidden = true; newDoc(); };
+  $("confirmSaveNew").onclick = async () => {
+    $("confirmMask").hidden = true;
+    await saveNotesDoc();
+    // 保存后以新的默认时间戳名建立空白文档，避免覆盖刚保存的文件
+    const name = defaultDateName() + ".md";
+    doc = { title: name, lines: [] };
+    $("notesFileName").value = name.replace(/\.md$/, "");
+    renderDoc();
+    toast("已保存并新建 " + name);
   };
   $("plus2").onclick = () => {
     const text = $("notesInput").value.trim();
@@ -361,18 +402,7 @@
     renderDoc();
     toast("已追加时间戳条目");
   };
-  $("notesSaveBtn").onclick = async () => {
-    if (!doc) { toast("请先点击 ＋新建 建立文档"); return; }
-    const name = (cleanName($("notesFileName").value) || shortDate()) + ".md";
-    doc.title = name;
-    const content = `# ${name.replace(/\.md$/, "")}\n\n` + doc.lines.map(l =>
-      l.type === "h2" ? `## ${l.text}` : l.text
-    ).join("\n");
-    try {
-      await NingmengStorage.saveFile(name, content);
-      toast("已保存 " + name);
-    } catch (e) { toast("保存失败：" + e.message); }
-  };
+  $("notesSaveBtn").onclick = () => saveNotesDoc();
   $("notesRecBtn").onclick = async () => {
     if (activeRec === "notes") {
       notesRec.stop(); engine.stopStream(); activeRec = null;
@@ -394,9 +424,11 @@
   /* ---------------- 设置抽屉 ---------------- */
   function renderModelList() {
     const el = $("modelList");
-    el.innerHTML = engine.loaded && Object.keys(engine.loaded).length
-      ? Object.keys(engine.loaded).map(f => `<span class="model-chip">${esc(f)}</span>`).join("")
-      : '<span class="set-val">尚未加载</span>';
+    const chips = [];
+    if (engine.loaded && engine.loaded["zh.tzf"]) chips.push('<span class="model-chip">zh.tzf · 内置中文（已就绪）</span>');
+    Object.keys(engine.loaded || {}).filter(f => f !== "zh.tzf").forEach(f => chips.push(`<span class="model-chip">${esc(f)}</span>`));
+    el.innerHTML = chips.length ? chips.join("")
+      : '<span class="model-chip">zh.tzf · 内置中文（随程序附带）</span>';
   }
   function renderModelSelect() {
     const sel = $("modelSelect");
@@ -465,11 +497,46 @@
     setFileMode(true); handleAudioFile(f);
   });
 
+  /* ---------------- 存储目录更改（飞牛版） ---------------- */
+  let dirInfo = null;
+  $("changeDirBtn").onclick = async () => {
+    try {
+      dirInfo = await NingmengStorage.current.listDirs();
+      const dirs = dirInfo.dirs || [];
+      const sel = $("dirSelect");
+      const list = dirs.length ? dirs : [dirInfo.baseDir];
+      sel.innerHTML = list.map(d => `<option value="${esc(d)}"${d === dirInfo.baseDir ? " selected" : ""}>${esc(d)}</option>`).join("");
+      sel.hidden = false;
+      $("customDirBtn").hidden = false;
+      $("applyDirBtn").hidden = false;
+      $("changeDirBtn").hidden = true;
+    } catch (e) { toast("无法读取目录列表：" + e.message); }
+  };
+  $("customDirBtn").onclick = () => {
+    const custom = window.prompt("输入自定义绝对路径（例如 /vol1/柠萌转译）：", $("dirSelect").value);
+    if (custom && custom.trim().startsWith("/")) {
+      const sel = $("dirSelect");
+      const opt = document.createElement("option");
+      opt.value = custom.trim(); opt.textContent = custom.trim() + "（自定义）";
+      sel.appendChild(opt); sel.value = opt.value;
+    }
+  };
+  $("applyDirBtn").onclick = async () => {
+    const d = $("dirSelect").value;
+    try {
+      const r = await NingmengStorage.current.setBaseDir(d);
+      $("setDir").textContent = r.baseDir || d;
+      toast("存储位置已改为 " + (r.baseDir || d));
+      $("dirSelect").hidden = true; $("customDirBtn").hidden = true; $("applyDirBtn").hidden = true; $("changeDirBtn").hidden = false;
+    } catch (e) { toast("更改失败：" + e.message); }
+  };
+
   /* ---------------- 启动 ---------------- */
   async function boot() {
     try {
       const info = await NingmengStorage.detect();
       $("setDir").textContent = info.baseDir || "—";
+      if (NingmengStorage.current.listDirs) $("changeDirBtn").hidden = false;
     } catch (_) {}
     renderModelSelect();
     const mic = micDiag();
@@ -482,7 +549,8 @@
     }
     try {
       await engine.init();
-      // 中文包内置于 models/ 目录，首次使用时由 ensureModel 从本地直接加载（无需联网）
+      // 中文包已内置，启动时静默自动加载，避免首次录音时才弹"正在下载模型"提示
+      await engine.ensureModel("zh.tzf", null, true);
       renderModelList();
       $("liveRecBtn").disabled = false;
       $("notesRecBtn").disabled = false;

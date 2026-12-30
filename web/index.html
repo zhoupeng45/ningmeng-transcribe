@@ -129,9 +129,9 @@
           <input type="text" id="notesFileName" class="input" placeholder="文件名（留空按日期命名）">
           <button id="notesSaveBtn" class="btn primary">保存 .md</button>
         </div>
-        <pre id="notesPreview" class="doc-preview">（点击上方 ＋新建 开始）</pre>
+        <div id="notesPreview" class="doc-preview"><span class="doc-empty">（点击上方 ＋新建 开始）</span></div>
       </div>
-      <div class="hint">＋新建：新增 .md 文件 · ＋标题：用文字框内容作二级标题 · ＋条目：在标题下追加「时间----内容」</div>
+      <div class="hint">＋新建：新增 .md 文件 · ＋标题：用文字框内容作二级标题 · ＋条目：在标题下追加「时间----内容」· 预览所见即所得，保存为 Markdown</div>
     </section>
   </main>
 
@@ -159,9 +159,15 @@
           <div class="set-val" id="setMic">检测中…</div>
         </div>
         <div class="set-item" id="setDirItem">
-          <div class="set-title">文件存储位置</div>
+          <div class="set-title">文件与模型的存储位置</div>
           <div class="set-val" id="setDir">—</div>
-          <button id="changeDirBtn" class="btn" hidden>更改目录</button>
+          <div class="set-sub">转写 .md 与下载的模型都保存在此目录下（models 子目录放模型）。安装时可选一次，之后也可在此更改。</div>
+          <select id="dirSelect" class="input" hidden></select>
+          <div class="row-btns">
+            <button id="changeDirBtn" class="btn" hidden>更改目录</button>
+            <button id="customDirBtn" class="btn" hidden>自定义路径</button>
+            <button id="applyDirBtn" class="btn primary" hidden>应用并保存</button>
+          </div>
         </div>
         <div class="set-item">
           <div class="set-title">已安装模型</div>
@@ -181,6 +187,20 @@
           <div class="set-title">关于</div>
           <div class="set-sub">柠萌转译 · 基于 dkaraush/tinyasr（Apache-2.0）<br>识别全程在本机 WebAssembly 运行，音频不上传。</div>
           <button id="licenseBtn" class="btn">查看开源许可与致谢</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- 新建文件确认弹层 -->
+  <div id="confirmMask" class="mask" hidden>
+    <div class="sheet confirm-sheet">
+      <div class="sheet-head"><h2>新建文档</h2><button id="closeConfirm" class="icon-btn">✕</button></div>
+      <div class="sheet-body">
+        <div class="set-sub" id="confirmText">当前预览中已有内容，是否先保存再新建？</div>
+        <div class="row-btns">
+          <button id="confirmSaveNew" class="btn primary">保存当前并新建</button>
+          <button id="confirmDiscardNew" class="btn">直接新建（不保存）</button>
+          <button id="confirmCancelNew" class="btn">取消</button>
         </div>
       </div>
     </div>
