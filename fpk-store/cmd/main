@@ -5,7 +5,11 @@ PKGVAR="${TRIM_PKGVAR:-${APPDEST}/var}"
 LOG_FILE="${PKGVAR}/info.log"
 PID_FILE="${PKGVAR}/app.pid"
 PORT="${TRIM_SERVICE_PORT:-8901}"
-SERVER="${APPDEST}/app/server/server.py"
+SERVER="${APPDEST}/server/server.py"
+if [ ! -f "${SERVER}" ]; then
+    # 兼容部分安装形态下 app.tgz 未展开的情况
+    SERVER="${APPDEST}/app/server/server.py"
+fi
 
 find_python() {
     if [ -x /usr/bin/python3 ]; then
