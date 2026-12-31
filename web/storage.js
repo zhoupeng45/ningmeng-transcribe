@@ -123,7 +123,6 @@
       this.baseDir = r.baseDir || "";
       return r;
     },
-    async pickAudio() { return this._call("pickAudio"); },
     async listFiles() { return this._call("listFiles"); },
     async readFile(name) { return this._call("readFile", { name }); },
     async saveFile(name, content) { return this._call("saveFile", { name, content }); },

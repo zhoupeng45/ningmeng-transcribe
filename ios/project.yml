@@ -4,7 +4,7 @@ name: NingmengTranscribe
 options:
   bundleIdPrefix: com.ningmeng
   deploymentTarget:
-    iOS: "15.0"
+    iOS: "18.4"
 settings:
   base:
     PRODUCT_NAME: NingmengTranscribe
@@ -15,7 +15,7 @@ settings:
     CODE_SIGN_STYLE: Manual
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_IDENTITY: ""
-    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "18.4"
     GENERATE_INFOPLIST_FILE: NO
 targets:
   NingmengTranscribe:

@@ -387,28 +387,13 @@
     if (text) { $("fileOut").value += text; $("fileOut").scrollTop = $("fileOut").scrollHeight; }
   }) : origOnEvent; };
 
-  // iOS：点上传区走原生 UIDocumentPicker，从「文件」App 选取音频，绕过 WKWebView 的 file input 限制
-  async function iosPickAudio() {
-    try {
-      const r = await NingmengStorage.current.pickAudio();
-      if (!r || !r.path) return; // 用户取消
-      const resp = await fetch(r.path);
-      if (!resp.ok) throw new Error("读取所选文件失败 (" + resp.status + ")");
-      const buf = await resp.arrayBuffer();
-      const f = new File([buf], r.name || "audio");
-      setFileMode(true);
-      await handleAudioFile(f);
-    } catch (e) { toast("选取文件失败：" + e.message); }
-  }
-
   $("fileInput").onchange = e => { if (e.target.files[0]) { setFileMode(true); handleAudioFile(e.target.files[0]); } };
   const dz = $("fileDrop");
+  // 显式触发隐藏的 file input：iOS WKWebView 下 <label> 包裹 display:none 的 input
+  // 有时不会唤起文件选择面板，改为直接 input.click() 更可靠
   dz.addEventListener("click", e => {
-    // <label> 包裹隐藏 input 在 iOS WKWebView 下不能可靠唤起文件选择器，
-    // 这里阻止默认行为并按平台分派：iOS 走原生选择器，其它平台走 file input
     e.preventDefault();
-    if (NingmengStorage.isIOS) iosPickAudio();
-    else $("fileInput").click();
+    $("fileInput").click();
   });
   dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("over"); });
   dz.addEventListener("dragleave", () => dz.classList.remove("over"));
