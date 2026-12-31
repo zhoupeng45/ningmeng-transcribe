@@ -24,3 +24,13 @@ fnos/config.json
 *.crt
 *.csr
 signing/
+
+# 品牌素材中间产物（只保留 final 与生成脚本）
+brand/logo/gen/
+brand/logo/variants/
+brand/logo/variants2/
+brand/logo/archive/
+brand/logo/view-*.png
+# iOS 本地产物
+ios/dist/
+ios/build/
