@@ -136,7 +136,9 @@
     },
     async importModel(name, base64) { return this._call("importModel", { name, base64 }); },
     // iOS：调用原生 UIDocumentPicker 选文件，返回 {name, url, size}；取消返回 {cancelled:true}
-    async pickAudio() { return this._call("pickAudio"); }
+    async pickAudio() { return this._call("pickAudio"); },
+    // iOS：查询 AVAudioSession 实际采样率与模式（用于显示录音规格）
+    async audioInfo() { return this._call("audioInfo"); }
   };
 
   let current = isIOS ? IOSStore : LocalStore;

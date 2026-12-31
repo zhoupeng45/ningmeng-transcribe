@@ -119,14 +119,24 @@
     return { code: "ok", short: "可用（HTTPS 安全上下文）", detail: "" };
   }
 
-  /* ---------------- 录音器（16kHz mono Float32） ---------------- */
+  /* ---------------- 录音器 ----------------
+   * 识别轨：线性插值重采样到 16kHz mono Float32 送 tinyASR
+   * 存档轨（仅 iOS）：完整保留硬件原始采样率（48kHz）mono Float32，
+   *   用于保存 48kHz/24-bit 无损 WAV；两路同源、天然同步。
+   */
   class Recorder {
-    constructor(onChunk) { this.onChunk = onChunk; this.chunks = []; this.recording = false; this.startedAt = null; }
+    constructor(onChunk) { this.onChunk = onChunk; this.chunks = []; this.hiChunks = []; this.hiRate = 16000; this.recording = false; this.startedAt = null; }
     async start() {
       const d = micDiag();
       if (d.code !== "ok") throw new Error(d.short);
+      const ios = !!NingmengStorage.isIOS;
       try {
-        this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+        // iOS 原生已设 measurement 模式关闭系统 DSP；前端也关掉 WebRTC 的
+        // 回声消除/降噪/自动增益，避免把干净信号又处理一遍，保住极限音质。
+        const constraints = ios
+          ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+          : { echoCancellation: true, noiseSuppression: true };
+        this.stream = await navigator.mediaDevices.getUserMedia({ audio: constraints });
       } catch (e) {
         if (e.name === "NotAllowedError" || e.name === "PermissionDeniedError")
           throw new Error("麦克风权限被拒绝，请在浏览器/系统设置中允许后重试");
@@ -136,6 +146,7 @@
       }
       const AC = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AC();
+      this.hiRate = this.ctx.sampleRate;
       const src = this.ctx.createMediaStreamSource(this.stream);
       this.proc = this.ctx.createScriptProcessor(4096, 1, 1);
       // 按设备真实采样率线性插值重采样到 16kHz mono
@@ -145,6 +156,7 @@
       this.proc.onaudioprocess = e => {
         if (!this.recording) return;
         const input = e.inputBuffer.getChannelData(0);
+        if (ios) this.hiChunks.push(input.slice()); // 原始高采样率留档（拷贝）
         for (let i = 0; i < input.length; i++) this._inBuf.push(input[i]);
         this._inCount += input.length;
         while ((this._outPos + 1) * this.ratio <= this._inCount) {
@@ -183,6 +195,13 @@
       for (const c of this.chunks) { out.set(c, off); off += c.length; }
       return out;
     }
+    allHi() {
+      const n = this.hiChunks.reduce((s, c) => s + c.length, 0);
+      const out = new Float32Array(n);
+      let off = 0;
+      for (const c of this.hiChunks) { out.set(c, off); off += c.length; }
+      return out;
+    }
   }
 
   /* ---------------- WAV 编码（16kHz mono 16-bit PCM） ---------------- */
@@ -209,6 +228,36 @@
     for (let i = 0; i < n; i++, off += 2) {
       let s = Math.max(-1, Math.min(1, pcm[i]));
       dv.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    }
+    return buf;
+  }
+
+  /* ---------------- WAV 编码（24-bit PCM，硬件原始采样率，无损） ---------------- */
+  function encodeWav24(pcm, sampleRate) {
+    const n = pcm.length;
+    const buf = new ArrayBuffer(44 + n * 3);
+    const dv = new DataView(buf);
+    const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
+    writeStr(0, "RIFF");
+    dv.setUint32(4, 36 + n * 3, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    dv.setUint32(16, 16, true);          // PCM fmt chunk size
+    dv.setUint16(20, 1, true);           // PCM
+    dv.setUint16(22, 1, true);           // mono
+    dv.setUint32(24, sampleRate, true);
+    dv.setUint32(28, sampleRate * 3, true); // byte rate
+    dv.setUint16(32, 3, true);           // block align
+    dv.setUint16(34, 24, true);          // bits per sample
+    writeStr(36, "data");
+    dv.setUint32(40, n * 3, true);
+    let off = 44;
+    for (let i = 0; i < n; i++, off += 3) {
+      const s = Math.max(-1, Math.min(1, pcm[i]));
+      const v = s < 0 ? Math.round(s * 0x800000) : Math.round(s * 0x7FFFFF);
+      dv.setUint8(off, v & 0xFF);
+      dv.setUint8(off + 1, (v >> 8) & 0xFF);
+      dv.setUint8(off + 2, (v >> 16) & 0xFF);
     }
     return buf;
   }
@@ -297,10 +346,11 @@
         engine.pushAudio(chunk);
         // 每约 3 秒做一次语种识别
         if (chunks.length === 6) engine.detectLanguage("live", liveRec.allPcm());
-        // 超过 45 分钟提醒分段保存
-        if (!liveWarned && chunks.length * 8000 >= 45 * 60 * 16000) {
+        // 提醒分段保存（iOS 原始 48kHz 留档占内存更大，提前到 20 分钟）
+        const warnMin = NingmengStorage.isIOS ? 20 : 45;
+        if (!liveWarned && chunks.length * 8000 >= warnMin * 60 * 16000) {
           liveWarned = true;
-          toast("已录制约 45 分钟，建议停止并保存，避免内存占用过大");
+          toast(`已录制约 ${warnMin} 分钟，建议停止并保存，避免内存占用过大`);
         }
       });
       await liveRec.start();
@@ -316,8 +366,9 @@
     $("liveLid").hidden = true;
   };
 
-  // 保存录音：WAV 16-bit / 16kHz mono → <存储位置>/录音/YYYY-MM-DD/HHMMSS.wav
-  // 文字框非空时同时写一份同名 .md；文件名为「开始录音时间」，重复保存即覆盖（幂等）
+  // 保存录音 → <存储位置>/录音/YYYY-MM-DD/HHMMSS.wav，文件名为「开始录音时间」，重复保存即覆盖（幂等）
+  // iOS：48kHz/24-bit 无损 WAV（硬件原始采样率，无降噪）；其它平台：16kHz/16-bit WAV
+  // 文字框非空时同时写一份同名 .md
   $("liveSaveAudioBtn").onclick = async () => {
     if (!liveRec) { toast("还没有可保存的录音"); return; }
     const pcm = liveRec.allPcm();
@@ -332,15 +383,18 @@
     const wavRel = `录音/${dateStr}/${hhmmss}.wav`;
     const mdRel = `录音/${dateStr}/${hhmmss}.md`;
     const text = ($("liveOut").innerText || "").trim();
+    const hifi = !!NingmengStorage.isIOS && liveRec.hiChunks.length > 0;
+    const wavBuf = hifi ? encodeWav24(liveRec.allHi(), liveRec.hiRate) : encodeWav(pcm);
+    const spec = hifi ? `${Math.round(liveRec.hiRate / 100) / 10}kHz/24-bit 无损` : "16kHz/16-bit";
     const btn = $("liveSaveAudioBtn");
     btn.disabled = true;
     try {
-      await NingmengStorage.saveAudio(wavRel, encodeWav(pcm));
+      await NingmengStorage.saveAudio(wavRel, wavBuf);
       if (text) {
         await NingmengStorage.saveAudioNote(mdRel, `# ${dateStr} ${hms}\n\n${text}`);
-        toast(`已保存：${wavRel} 及同名 .md`);
+        toast(`已保存：${wavRel}（${spec}）及同名 .md`);
       } else {
-        toast(`已保存：${wavRel}`);
+        toast(`已保存：${wavRel}（${spec}）`);
       }
     } catch (e) {
       toast("保存录音失败：" + e.message);
@@ -653,7 +707,14 @@
     } catch (_) {}
     renderModelSelect();
     const mic = micDiag();
-    $("setMic").textContent = mic.short;
+    if (NingmengStorage.isIOS) {
+      try {
+        const ai = await NingmengStorage.current.audioInfo();
+        $("setMic").textContent = `可用 · 录音 ${Math.round((ai.sampleRate || 48000) / 100) / 10}kHz/24-bit 无损（measurement，无降噪）`;
+      } catch (_) { $("setMic").textContent = mic.short; }
+    } else {
+      $("setMic").textContent = mic.short;
+    }
     if (mic.code !== "ok") {
       const el = $("micNotice");
       el.innerHTML = "<b>实时录音不可用</b>\n";

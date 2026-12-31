@@ -1,6 +1,7 @@
 import UIKit
 import WebKit
 import UniformTypeIdentifiers
+import AVFoundation
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHandler, WKUIDelegate, UIDocumentPickerDelegate {
 
@@ -19,6 +20,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
                willConnectTo session: UISceneSession,
                options connectionOptions: UIScene.ConnectionOptions) {
         guard let winScene = scene as? UIWindowScene else { return }
+
+        // 高保真录音链路：App 级音频会话设为 measurement（最小化系统 DSP，关闭降噪/回声消除）
+        // 并请求硬件最高采样率 48kHz。WKWebView 的 getUserMedia 与此共享同一会话，
+        // 因此实时识别与存档录音拿到的是同一份 48kHz 原始信号（iOS 同一时刻仅支持一路输入）。
+        setupAudioSession()
 
         // App 自建文件目录：Documents/柠檬转译/，模型也放这里统一管理
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -64,6 +70,29 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
         win.makeKeyAndVisible()
         window = win
     }
+
+    private func setupAudioSession() {
+        let s = AVAudioSession.sharedInstance()
+        do {
+            try s.setCategory(.playAndRecord, mode: .measurement,
+                              options: [.defaultToSpeaker, .allowBluetoothHFP])
+            try s.setPreferredSampleRate(48000)
+            try s.setPreferredIOBufferDuration(0.005)
+            try s.setActive(true)
+        } catch {
+            // 某些机型/蓝牙路由下 measurement 组合可能不被接受，逐个降级重试
+            try? s.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker])
+            try? s.setPreferredSampleRate(48000)
+            try? s.setActive(true)
+        }
+        // 供前端诊断显示实际生效的采样率
+        let rate = Int(s.sampleRate)
+        let mode = s.mode.rawValue
+        audioSessionInfo = ["sampleRate": rate, "mode": mode]
+        print("[柠檬转译] 音频会话: \(rate) Hz, mode=\(mode)")
+    }
+
+    private var audioSessionInfo: [String: Any] = [:]
 
     // MARK: - WKUIDelegate：让 <input type="file"> 能从「文件」App 选取音频/视频
     func webView(_ webView: WKWebView,
@@ -200,6 +229,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
 
         case "info":
             respond(true, ["baseDir": "文件/柠檬转译", "kind": "ios"])
+
+        case "audioInfo":
+            let s = AVAudioSession.sharedInstance()
+            respond(true, ["sampleRate": Int(s.sampleRate), "mode": s.mode.rawValue])
 
         case "listFiles":
             let files = (try? FileManager.default.contentsOfDirectory(atPath: userDir.path)) ?? []
