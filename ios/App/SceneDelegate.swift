@@ -1,13 +1,17 @@
 import UIKit
 import WebKit
+import UniformTypeIdentifiers
 
-final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHandler {
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHandler, WKUIDelegate, UIDocumentPickerDelegate {
 
     var window: UIWindow?
     private var webView: WKWebView?
     private var server: LocalServer?
     private var userDir: URL!
     private var modelsDir: URL!
+    // 文件选择器及其回调需要强引用，否则被释放后网页 <input type=file> 会一直挂起
+    private var filePicker: UIDocumentPickerViewController?
+    private var filePickerCompletion: (([URL]?) -> Void)?
 
     func scene(_ scene: UIScene,
                willConnectTo session: UISceneSession,
@@ -38,6 +42,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
         let wv = WKWebView(frame: .zero, configuration: config)
         wv.translatesAutoresizingMaskIntoConstraints = false
         wv.scrollView.contentInsetAdjustmentBehavior = .automatic
+        wv.uiDelegate = self
         if let url = URL(string: (server?.baseURL ?? "http://127.0.0.1/") + "index.html") {
             wv.load(URLRequest(url: url))
         }
@@ -56,6 +61,51 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
         win.rootViewController = root
         win.makeKeyAndVisible()
         window = win
+    }
+
+    // MARK: - WKUIDelegate：让 <input type="file"> 能从「文件」App 选取音频/视频
+    func webView(_ webView: WKWebView,
+                 runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping ([URL]?) -> Void) {
+        // 允许任意类型（不按 UTType 过滤），避免部分音频格式被系统灰掉；前端按实际解码能力处理
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.item], asCopy: true)
+        picker.allowsMultipleSelection = parameters.allowsMultipleSelection
+        picker.delegate = self
+        filePicker = picker
+        filePickerCompletion = completionHandler
+        window?.rootViewController?.present(picker, animated: true)
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        let handler = filePickerCompletion
+        filePickerCompletion = nil
+        filePicker = nil
+        // 复制到 App 临时目录，确保安全作用域失效后 WKWebView 仍能读取文件内容
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("nm_import", isDirectory: true)
+        try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        var result: [URL] = []
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            let dest = tmp.appendingPathComponent(url.lastPathComponent)
+            try? FileManager.default.removeItem(at: dest)
+            do {
+                try FileManager.default.copyItem(at: url, to: dest)
+                result.append(dest)
+            } catch {
+                result.append(url)
+            }
+            if scoped { url.stopAccessingSecurityScopedResource() }
+        }
+        handler?(result)
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        let handler = filePickerCompletion
+        filePickerCompletion = nil
+        filePicker = nil
+        controller.dismiss(animated: true)
+        handler?(nil)
     }
 
     // MARK: - 原生文件桥接
