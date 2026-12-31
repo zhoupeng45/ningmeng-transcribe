@@ -387,14 +387,10 @@
     if (text) { $("fileOut").value += text; $("fileOut").scrollTop = $("fileOut").scrollHeight; }
   }) : origOnEvent; };
 
-  $("fileInput").onchange = e => { if (e.target.files[0]) { setFileMode(true); handleAudioFile(e.target.files[0]); } };
+  $("fileInput").onchange = e => { if (e.target.files[0]) { e.target.value = ""; setFileMode(true); handleAudioFile(e.target.files[0]); } };
   const dz = $("fileDrop");
-  // 显式触发隐藏的 file input：iOS WKWebView 下 <label> 包裹 display:none 的 input
-  // 有时不会唤起文件选择面板，改为直接 input.click() 更可靠
-  dz.addEventListener("click", e => {
-    e.preventDefault();
-    $("fileInput").click();
-  });
+  // 上传区点击由透明的 #fileInput 自身接收（真实用户手势），iOS WKWebView 才会调起
+  // runOpenPanelWith 代理；不要对其 preventDefault 或用 .click() 程序化触发。
   dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("over"); });
   dz.addEventListener("dragleave", () => dz.classList.remove("over"));
   dz.addEventListener("drop", e => {
