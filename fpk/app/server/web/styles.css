@@ -220,6 +220,7 @@ textarea.out:focus, div.out:focus { border-color: var(--accent); box-shadow: 0 0
 .rec-ring {
   position: absolute; inset: 0; border-radius: 50%;
   border: 1.5px solid var(--rec-ring);
+  pointer-events: none; /* 纯装饰光环不得拦截录音按钮的点击/触摸 */
   transition: inset .3s ease, border-color .3s ease;
 }
 .rec-wrap .rec-btn {
