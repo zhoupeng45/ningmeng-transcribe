@@ -115,6 +115,23 @@ final class LocalServer {
         defer { close(client) }
         guard let req = readRequest(client: client) else { return }
 
+        // 原生文件选择器导入的音频：GET /api/import/<文件名>（流式读取，供前端 fetch 成 File）
+        if req.path.hasPrefix("/api/import/") {
+            let name = String(req.path.dropFirst("/api/import/".count))
+            if name.isEmpty || name.contains("/") || name.contains("..") || name.contains("\\") {
+                sendStatus(client: client, 403, "forbidden")
+            } else {
+                let fp = userDir.appendingPathComponent("import").appendingPathComponent(name)
+                guard FileManager.default.fileExists(atPath: fp.path),
+                      let data = try? Data(contentsOf: fp) else {
+                    sendStatus(client: client, 404, "not found")
+                    return
+                }
+                sendResponse(client: client, status: 200, type: "application/octet-stream", data: data)
+            }
+            return
+        }
+
         if req.path.hasPrefix("/api/audio/") {
             let rel = String(req.path.dropFirst("/api/audio/".count))
             if req.method == "POST" {

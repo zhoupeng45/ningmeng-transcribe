@@ -134,7 +134,9 @@
     async saveAudioNote(rel, content) {
       return saveAudioRemote(rel, content, "text/plain;charset=utf-8");
     },
-    async importModel(name, base64) { return this._call("importModel", { name, base64 }); }
+    async importModel(name, base64) { return this._call("importModel", { name, base64 }); },
+    // iOS：调用原生 UIDocumentPicker 选文件，返回 {name, url, size}；取消返回 {cancelled:true}
+    async pickAudio() { return this._call("pickAudio"); }
   };
 
   let current = isIOS ? IOSStore : LocalStore;
@@ -159,6 +161,7 @@
     deleteFile: (...a) => current.deleteFile(...a),
     saveAudio: (...a) => current.saveAudio(...a),
     saveAudioNote: (...a) => current.saveAudioNote(...a),
-    getInfo: (...a) => current.getInfo(...a)
+    getInfo: (...a) => current.getInfo(...a),
+    pickAudio: (...a) => current.pickAudio(...a)
   };
 })(window);

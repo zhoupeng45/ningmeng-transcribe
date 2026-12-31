@@ -12,6 +12,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
     // 文件选择器及其回调需要强引用，否则被释放后网页 <input type=file> 会一直挂起
     private var filePicker: UIDocumentPickerViewController?
     private var filePickerCompletion: (([URL]?) -> Void)?
+    // 原生桥 pickAudio 的回调（绕开 WKWebView input.files 转换不稳定的问题）
+    private var pickAudioRespond: ((Bool, Any) -> Void)?
 
     func scene(_ scene: UIScene,
                willConnectTo session: UISceneSession,
@@ -77,35 +79,90 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
         window?.rootViewController?.present(picker, animated: true)
     }
 
+    private func importPickedFiles(_ urls: [URL]) -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        let imp = userDir.appendingPathComponent("import", isDirectory: true)
+        try? FileManager.default.createDirectory(at: imp, withIntermediateDirectories: true)
+        for (idx, url) in urls.enumerated() {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            var name = url.lastPathComponent
+            if name.isEmpty { name = "audio_\(Int(Date().timeIntervalSince1970))_\(idx)" }
+            let dest = imp.appendingPathComponent(name)
+            do {
+                if FileManager.default.fileExists(atPath: dest.path) {
+                    try FileManager.default.removeItem(at: dest)
+                }
+                try FileManager.default.copyItem(at: url, to: dest)
+                let enc = name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? name
+                var size = 0
+                if let attrs = try? FileManager.default.attributesOfItem(atPath: dest.path),
+                   let n = attrs[.size] as? NSNumber {
+                    size = n.intValue
+                }
+                out.append(["name": name,
+                            "url": (server?.baseURL ?? "http://127.0.0.1/") + "api/import/\(enc)",
+                            "size": size])
+            } catch {
+                // 复制失败则尝试直接读取原始数据再写入
+                if let data = try? Data(contentsOf: url) {
+                    try? data.write(to: dest, options: .atomic)
+                    let enc = name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? name
+                    out.append(["name": name,
+                                "url": (server?.baseURL ?? "http://127.0.0.1/") + "api/import/\(enc)",
+                                "size": data.count])
+                }
+            }
+        }
+        return out
+    }
+
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         let handler = filePickerCompletion
+        let respond = pickAudioRespond
         filePickerCompletion = nil
+        pickAudioRespond = nil
         filePicker = nil
-        // 复制到 App 临时目录，确保安全作用域失效后 WebKit 仍能读取文件内容
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("nm_import", isDirectory: true)
-        try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-        var result: [URL] = []
-        for url in urls {
-            let scoped = url.startAccessingSecurityScopedResource()
-            let dest = tmp.appendingPathComponent(url.lastPathComponent)
-            try? FileManager.default.removeItem(at: dest)
-            do {
-                try FileManager.default.copyItem(at: url, to: dest)
-                result.append(dest)
-            } catch {
-                result.append(url)
-            }
-            if scoped { url.stopAccessingSecurityScopedResource() }
+        guard !urls.isEmpty else {
+            respond?(false, "未选取到文件")
+            handler?(nil)
+            return
         }
-        handler?(result)
+        let imported = importPickedFiles(urls)
+        if let respond = respond {
+            // 原生桥路径：把可读的本地服务 URL 交回网页，前端 fetch 成 File
+            if let first = imported.first {
+                respond(true, first)
+            } else {
+                respond(false, "无法读取所选文件")
+            }
+        }
+        if let handler = handler {
+            // WKUIDelegate 路径兜底：把已导入的本地文件 URL 交回 input.files
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("nm_import", isDirectory: true)
+            try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+            var result: [URL] = []
+            for (idx, url) in urls.enumerated() {
+                let scoped = url.startAccessingSecurityScopedResource()
+                let dest = tmp.appendingPathComponent(url.lastPathComponent.isEmpty ? "audio_\(idx)" : url.lastPathComponent)
+                try? FileManager.default.removeItem(at: dest)
+                do { try FileManager.default.copyItem(at: url, to: dest); result.append(dest) }
+                catch { result.append(url) }
+                if scoped { url.stopAccessingSecurityScopedResource() }
+            }
+            handler(result)
+        }
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
         let handler = filePickerCompletion
+        let respond = pickAudioRespond
         filePickerCompletion = nil
+        pickAudioRespond = nil
         filePicker = nil
         controller.dismiss(animated: true)
         handler?(nil)
+        respond?(true, ["cancelled": true])
     }
 
     // MARK: - 原生文件桥接
@@ -131,6 +188,16 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
         }
 
         switch action {
+        case "pickAudio":
+            // 原生文件选择：直接弹 UIDocumentPicker，选中后由原生读取文件并经本地服务交付前端，
+            // 不依赖 WKWebView <input type=file> 的 completionHandler→File 转换
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.item], asCopy: true)
+            picker.allowsMultipleSelection = false
+            picker.delegate = self
+            filePicker = picker
+            pickAudioRespond = respond
+            window?.rootViewController?.present(picker, animated: true)
+
         case "info":
             respond(true, ["baseDir": "文件/柠檬转译", "kind": "ios"])
 

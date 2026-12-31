@@ -389,14 +389,40 @@
 
   $("fileInput").onchange = e => { if (e.target.files[0]) { e.target.value = ""; setFileMode(true); handleAudioFile(e.target.files[0]); } };
   const dz = $("fileDrop");
-  // 上传区点击由透明的 #fileInput 自身接收（真实用户手势），iOS WKWebView 才会调起
-  // runOpenPanelWith 代理；不要对其 preventDefault 或用 .click() 程序化触发。
   dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("over"); });
   dz.addEventListener("dragleave", () => dz.classList.remove("over"));
   dz.addEventListener("drop", e => {
     e.preventDefault(); dz.classList.remove("over");
     if (e.dataTransfer.files[0]) { setFileMode(true); handleAudioFile(e.dataTransfer.files[0]); }
   });
+  // iOS：点上传区走原生 UIDocumentPicker → 原生读取文件落到 App 目录 → 本地服务 URL →
+  // fetch 成 File 交给转写流程，完全绕开 WKWebView <input type=file> completionHandler→File
+  // 转换不稳定（选完没反应）的问题；同时隐藏透明 input，避免两条路径同时触发。
+  async function iosPickAudio() {
+    try {
+      const r = await NingmengStorage.pickAudio();
+      if (!r || r.cancelled) return;
+      $("fileInfo").hidden = false;
+      $("fileName").textContent = r.name || "音频";
+      $("fileProgress").style.width = "0%";
+      $("fileStatus").textContent = "正在读取所选文件…";
+      if (!r.url) { toast("选取文件失败：" + (r.error || "无法读取")); return; }
+      const resp = await fetch(r.url);
+      if (!resp.ok) throw new Error("读取所选文件失败 (" + resp.status + ")");
+      const buf = await resp.arrayBuffer();
+      const f = new File([buf], r.name || "audio");
+      setFileMode(true);
+      await handleAudioFile(f);
+    } catch (e) { toast("选取文件失败：" + e.message); }
+  }
+  if (NingmengStorage.isIOS) {
+    $("fileInput").hidden = true;
+    dz.addEventListener("click", e => {
+      // 阻止 <label> 默认把点击转发给隐藏 input 造成冒泡二次触发（会弹两次选择器）
+      e.preventDefault();
+      iosPickAudio();
+    });
+  }
   $("fileSaveBtn").onclick = async () => {
     const name = cleanName($("fileSaveName").value) || defaultDateName();
     const content = $("fileOut").value.trim();
