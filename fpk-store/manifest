@@ -1,6 +1,6 @@
 appname               = nmtranscribe
 version               = 1.0.0
-display_name          = 柠萌转译
+display_name          = 柠檬转译
 desc                  = 基于 tinyASR 的本地离线语音转文字工具，全程在本机 WebAssembly 运行、音频不上传。提供实时转译、音频文件自动切段转写并保存 Markdown、以及时间戳记事本三大功能，支持实时识别与模型按需更新，适配桌面与手机。
 platform              = all
 source                = thirdparty

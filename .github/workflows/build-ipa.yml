@@ -1,7 +1,7 @@
-# 柠萌转译 · 云端编译未签名 IPA（无需 Mac，无需付费开发者账号）
+# 柠檬转译 · 云端编译未签名 IPA（无需 Mac，无需付费开发者账号）
 # 用法：把整个 ningmeng 目录推送到自己的 GitHub 仓库，触发此工作流，
-#       在 Actions 运行中下载产物「柠萌转译-未签名.ipa」，再用全能签签名侧载。
-name: 构建柠萌转译 IPA
+#       在 Actions 运行中下载产物「柠檬转译-未签名.ipa」，再用全能签签名侧载。
+name: 构建柠檬转译 IPA
 
 on:
   workflow_dispatch:

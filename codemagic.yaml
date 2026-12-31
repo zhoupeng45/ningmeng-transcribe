@@ -1,10 +1,10 @@
-# 柠萌转译 · Codemagic 免绑卡云端编译未签名 IPA
+# 柠檬转译 · Codemagic 免绑卡云端编译未签名 IPA
 # 个人免费账号每月 250 分钟 Mac mini M2，无需信用卡、无需付费 Apple 开发者账号。
 # 用法：Codemagic 用 GitHub 登录 → Add application 选 ningmeng-transcribe →
 #       Start new build 选 ios-unsigned-ipa 工作流 → 结束后下载 IPA 产物，用全能签侧载。
 workflows:
   ios-unsigned-ipa:
-    name: 构建柠萌转译未签名 IPA
+    name: 构建柠檬转译未签名 IPA
     max_build_duration: 45
     # 不指定 instance_type，使用免费账号可用的默认 Mac mini 实例
     environment:

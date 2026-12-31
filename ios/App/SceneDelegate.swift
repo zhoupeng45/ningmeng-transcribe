@@ -14,9 +14,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
                options connectionOptions: UIScene.ConnectionOptions) {
         guard let winScene = scene as? UIWindowScene else { return }
 
-        // App 自建文件目录：Documents/柠萌转译/，模型也放这里统一管理
+        // App 自建文件目录：Documents/柠檬转译/，模型也放这里统一管理
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        userDir = docs.appendingPathComponent("柠萌转译", isDirectory: true)
+        userDir = docs.appendingPathComponent("柠檬转译", isDirectory: true)
         modelsDir = userDir.appendingPathComponent("models", isDirectory: true)
         try? FileManager.default.createDirectory(at: userDir, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: modelsDir, withIntermediateDirectories: true)
@@ -82,7 +82,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
 
         switch action {
         case "info":
-            respond(true, ["baseDir": "文件/柠萌转译", "kind": "ios"])
+            respond(true, ["baseDir": "文件/柠檬转译", "kind": "ios"])
 
         case "listFiles":
             let files = (try? FileManager.default.contentsOfDirectory(atPath: userDir.path)) ?? []

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 柠萌转译 · 一键拉取引擎/中文包并打包签名版 .fpk
+# 柠檬转译 · 一键拉取引擎/中文包并打包签名版 .fpk
 # 用法：在项目根或本目录执行  bash build.sh
 # 前提：本机已导入开发者证书（fnpack cert import -key developer.key -crt developer.crt）
 set -e
@@ -32,6 +32,6 @@ done
 echo "打包签名版 fpk …"
 ./fnpack.exe build
 mkdir -p dist
-cp nmtranscribe.fpk "dist/柠萌转译-1.0.0-root.fpk"
+cp nmtranscribe.fpk "dist/柠檬转译-1.0.0-root.fpk"
 rm -f nmtranscribe.fpk
-echo "完成：dist/柠萌转译-1.0.0-root.fpk"
+echo "完成：dist/柠檬转译-1.0.0-root.fpk"

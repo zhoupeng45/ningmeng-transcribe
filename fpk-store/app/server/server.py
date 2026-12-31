@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-柠萌转译 · 飞牛 fpk 版服务端
+柠檬转译 · 飞牛 fpk 版服务端
 零第三方依赖（Python 3 标准库）：静态托管 + .md 文件读写 + 模型管理与导入
 同时监听 TCP 端口（桌面/健康检查）与飞牛统一网关 Unix Socket app.sock（应用内嵌窗口）。
 """
@@ -176,11 +176,11 @@ class Handler(BaseHTTPRequestHandler):
 
             # ---- 健康检查（fpk cmd/main 启动探测）----
             if pathname == "/api/health":
-                return self.send_json({"ok": True, "app": "柠萌转译"})
+                return self.send_json({"ok": True, "app": "柠檬转译"})
 
             # ---- API ----
             if pathname == "/api/info":
-                return self.send_json({"baseDir": config["baseDir"], "kind": "fnos", "app": "柠萌转译"})
+                return self.send_json({"baseDir": config["baseDir"], "kind": "fnos", "app": "柠檬转译"})
 
             if pathname == "/api/config" and self.command == "POST":
                 body = json.loads(self.read_body().decode("utf-8") or "{}")
@@ -362,7 +362,7 @@ def main():
             print("HTTPS 启动失败:", exc, file=sys.stderr)
             https_srv = None
 
-    print("柠萌转译已启动: http://0.0.0.0:%d" % PORT, flush=True)
+    print("柠檬转译已启动: http://0.0.0.0:%d" % PORT, flush=True)
     print("存储目录:", config["baseDir"], flush=True)
     try:
         srv.serve_forever()

@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# 柠萌转译 · 拉取 tinyASR 官方引擎与中文模型包（仅首次构建/安装需要联网）
+# 柠檬转译 · 拉取 tinyASR 官方引擎与中文模型包（仅首次构建/安装需要联网）
 # 来源：dkaraush/tinyasr（Apache-2.0）
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

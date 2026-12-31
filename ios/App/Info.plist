@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
-  <key>CFBundleDisplayName</key><string>柠萌转译</string>
+  <key>CFBundleDisplayName</key><string>柠檬转译</string>
   <key>CFBundleIconName</key><string>AppIcon</string>
   <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
   <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
@@ -38,7 +38,7 @@
     <string>UIInterfaceOrientationLandscapeRight</string>
   </array>
   <key>NSMicrophoneUsageDescription</key>
-  <string>柠萌转译需要访问麦克风以进行本地离线语音识别，音频不会上传。</string>
+  <string>柠檬转译需要访问麦克风以进行本地离线语音识别，音频不会上传。</string>
   <key>NSAppTransportSecurity</key>
   <dict>
     <key>NSAllowsLocalNetworking</key><true/>

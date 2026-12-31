@@ -1,4 +1,4 @@
-# 柠萌转译 · 飞牛 Docker Compose
+# 柠檬转译 · 飞牛 Docker Compose
 # 使用前把下方 /volume1/... 改为飞牛上你想存放转写文件的目录（安装时选择存储位置）
 services:
   ningmeng-transcribe:

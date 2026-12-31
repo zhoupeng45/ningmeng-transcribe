@@ -1,4 +1,4 @@
-/* 柠萌转译 — 主业务逻辑 */
+/* 柠檬转译 — 主业务逻辑 */
 (function () {
   "use strict";
   const $ = id => document.getElementById(id);
@@ -105,7 +105,7 @@
         "解决办法（任选其一）：\n" +
         "① 飞牛「系统设置 → 安全」开启 HTTPS，再用 https:// 打开；\n" +
         "② 电脑浏览器可用本应用的 HTTPS 入口 https://<飞牛IP>:8902（首次点「继续前往」信任证书）；\n" +
-        "③ 手机端安装 iOS 侧载版「柠萌转译」，App 内录音不受此限制；\n" +
+        "③ 手机端安装 iOS 侧载版「柠檬转译」，App 内录音不受此限制；\n" +
         "④ 不录音时，用「音频转写」上传录音文件即可，全程离线。"
     };
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return {
@@ -598,7 +598,7 @@
     } catch (e) { toast("无法读取目录列表：" + e.message); }
   };
   $("customDirBtn").onclick = () => {
-    const custom = window.prompt("输入自定义绝对路径（例如 /vol1/柠萌转译）：", $("dirSelect").value);
+    const custom = window.prompt("输入自定义绝对路径（例如 /vol1/柠檬转译）：", $("dirSelect").value);
     if (custom && custom.trim().startsWith("/")) {
       const sel = $("dirSelect");
       const opt = document.createElement("option");

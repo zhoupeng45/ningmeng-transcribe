@@ -1,5 +1,5 @@
 /*
- * 柠萌转译 · 飞牛版服务端
+ * 柠檬转译 · 飞牛版服务端
  * 零第三方依赖（Node 18+）：静态托管 + COOP/COEP + .md 文件读写 + 模型文件管理与导入
  */
 const http = require("http");
@@ -63,7 +63,7 @@ const server = http.createServer(async (req, res) => {
 
     // ---- API ----
     if (pathname === "/api/info") {
-      return json(res, { baseDir: config.baseDir, kind: "fnos", app: "柠萌转译" });
+      return json(res, { baseDir: config.baseDir, kind: "fnos", app: "柠檬转译" });
     }
     if (pathname === "/api/config" && req.method === "POST") {
       const body = JSON.parse((await readBody(req)).toString("utf8"));
@@ -128,6 +128,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log("柠萌转译已启动: http://localhost:" + PORT);
+  console.log("柠檬转译已启动: http://localhost:" + PORT);
   console.log("存储目录:", config.baseDir);
 });

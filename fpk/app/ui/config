@@ -1,7 +1,7 @@
 {
     ".url": {
         "nmtranscribe.Application": {
-            "title": "柠萌转译",
+            "title": "柠檬转译",
             "icon": "images/icon_{0}.png",
             "type": "iframe",
             "protocol": "",

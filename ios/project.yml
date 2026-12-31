@@ -1,4 +1,4 @@
-# 柠萌转译 · iOS 工程（用 XcodeGen 生成 .xcodeproj）
+# 柠檬转译 · iOS 工程（用 XcodeGen 生成 .xcodeproj）
 # 本地生成：xcodegen generate && open NingmengTranscribe.xcodeproj
 name: NingmengTranscribe
 options:

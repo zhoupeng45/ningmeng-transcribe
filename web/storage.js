@@ -127,7 +127,7 @@
     async readFile(name) { return this._call("readFile", { name }); },
     async saveFile(name, content) { return this._call("saveFile", { name, content }); },
     async deleteFile(name) { return this._call("deleteFile", { name }); },
-    // iOS：走 App 内本地服务（LocalServer）的 POST 接口，流式落盘到 Documents/柠萌转译/录音/…
+    // iOS：走 App 内本地服务（LocalServer）的 POST 接口，流式落盘到 Documents/柠檬转译/录音/…
     async saveAudio(rel, buf) {
       return saveAudioRemote(rel, buf, "application/octet-stream");
     },

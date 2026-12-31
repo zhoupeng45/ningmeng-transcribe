@@ -1,4 +1,4 @@
-# 柠萌转译 · 飞牛 NAS 版
+# 柠檬转译 · 飞牛 NAS 版
 # 构建阶段拉取 tinyASR 引擎与中文模型，运行阶段完全离线
 FROM node:20-alpine AS builder
 RUN apk add --no-cache curl ca-certificates
