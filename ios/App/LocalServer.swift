@@ -68,26 +68,108 @@ final class LocalServer {
         }
     }
 
-    private func handle(client: Int32) {
-        defer { close(client) }
-        var buf = [UInt8](repeating: 0, count: 8192)
-        let n = recv(client, &buf, buf.count, 0)
-        if n <= 0 { return }
-        let head = String(decoding: buf[0..<n], as: UTF8.self)
-        let firstLine = head.split(separator: "\r\n").first.map(String.init) ?? ""
-        let parts = firstLine.split(separator: " ")
-        guard parts.count >= 2 else { return }
-        let method = parts[0]
-        let rawPath = parts[1]
+    /// 读取完整 HTTP 请求（头部 + Content-Length 指定的请求体）
+    private func readRequest(client: Int32) -> (method: String, path: String, body: Data)? {
+        var raw = Data()
+        var buf = [UInt8](repeating: 0, count: 16384)
+        var headerEnd: Range<Data.Index>?
+        let sep = Data("\r\n\r\n".utf8)
+        while headerEnd == nil {
+            let n = recv(client, &buf, buf.count, 0)
+            if n <= 0 { break }
+            raw.append(contentsOf: buf[0..<n])
+            headerEnd = raw.range(of: sep)
+            if headerEnd == nil && raw.count > 1_048_576 { return nil }
+        }
+        guard let he = headerEnd else { return nil }
+        let head = String(decoding: raw.subdata(in: raw.startIndex..<he.lowerBound), as: UTF8.self)
+        let lines = head.components(separatedBy: "\r\n")
+        guard let first = lines.first else { return nil }
+        let parts = first.split(separator: " ")
+        guard parts.count >= 2 else { return nil }
+        let method = String(parts[0])
+        let rawPath = String(parts[1])
+        var contentLength = 0
+        for l in lines.dropFirst() {
+            let low = l.lowercased()
+            if low.hasPrefix("content-length:") {
+                let v = String(l.dropFirst("content-length:".count)).trimmingCharacters(in: .whitespaces)
+                contentLength = Int(v) ?? 0
+            }
+        }
+        var body = raw.subdata(in: he.upperBound..<raw.endIndex)
+        while body.count < contentLength {
+            let n = recv(client, &buf, buf.count, 0)
+            if n <= 0 { break }
+            body.append(contentsOf: buf[0..<n])
+        }
+        if contentLength > 0 && body.count > contentLength {
+            body = body.subdata(in: 0..<contentLength)
+        }
         let path = rawPath.split(separator: "?").first.map(String.init) ?? "/"
         let decoded = path.removingPercentEncoding ?? path
+        return (method, decoded, body)
+    }
 
-        if method == "GET" {
-            serveGET(client: client, path: decoded)
+    private func handle(client: Int32) {
+        defer { close(client) }
+        guard let req = readRequest(client: client) else { return }
+
+        if req.path.hasPrefix("/api/audio/") {
+            let rel = String(req.path.dropFirst("/api/audio/".count))
+            if req.method == "POST" {
+                handleAudioWrite(client: client, rel: rel, body: req.body)
+            } else if req.method == "GET" {
+                serveAudioGET(client: client, rel: rel)
+            } else {
+                sendStatus(client: client, 405, "method not allowed")
+            }
+            return
+        }
+
+        if req.method == "GET" {
+            serveGET(client: client, path: req.path)
         } else {
             let body = "{\"ok\":true}".data(using: .utf8)!
             sendResponse(client: client, status: 200, type: "application/json; charset=utf-8", data: body)
         }
+    }
+
+    /// 校验子路径（如 录音/2027-01-01/143205.wav）并解析为 userDir 下的文件 URL
+    private func audioURL(rel raw: String) -> URL? {
+        let rel = raw.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let segs = rel.split(separator: "/", omittingEmptySubsequences: false).map { String($0) }
+        if rel.isEmpty || segs.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) { return nil }
+        if rel.contains("\\") { return nil }
+        let low = rel.lowercased()
+        if !low.hasSuffix(".wav") && !low.hasSuffix(".md") { return nil }
+        let fp = userDir.appendingPathComponent(rel).standardizedFileURL
+        let root = userDir.standardizedFileURL.path
+        if !fp.path.hasPrefix(root + "/") { return nil }
+        return fp
+    }
+
+    private func handleAudioWrite(client: Int32, rel: String, body: Data) {
+        guard let fp = audioURL(rel: rel) else { sendStatus(client: client, 400, "bad path"); return }
+        do {
+            try FileManager.default.createDirectory(at: fp.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            try body.write(to: fp, options: .atomic)
+            let ok = "{\"ok\":true}".data(using: .utf8)!
+            sendResponse(client: client, status: 200, type: "application/json; charset=utf-8", data: ok)
+        } catch {
+            sendStatus(client: client, 500, "write failed: \(error.localizedDescription)")
+        }
+    }
+
+    private func serveAudioGET(client: Int32, rel: String) {
+        guard let fp = audioURL(rel: rel), FileManager.default.fileExists(atPath: fp.path),
+              let data = try? Data(contentsOf: fp) else {
+            sendStatus(client: client, 404, "not found")
+            return
+        }
+        let type = fp.pathExtension.lowercased() == "wav" ? "audio/wav" : "text/plain; charset=utf-8"
+        sendResponse(client: client, status: 200, type: type, data: data)
     }
 
     private func serveGET(client: Int32, path: String) {
@@ -133,8 +215,10 @@ final class LocalServer {
         let reason: String
         switch status {
         case 200: reason = "OK"
+        case 400: reason = "Bad Request"
         case 403: reason = "Forbidden"
         case 404: reason = "Not Found"
+        case 405: reason = "Method Not Allowed"
         default: reason = "Error"
         }
         var header = "HTTP/1.1 \(status) \(reason)\r\n"

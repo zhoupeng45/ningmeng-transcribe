@@ -29,6 +29,8 @@
   function applyTheme(t) {
     document.documentElement.setAttribute("data-theme", t);
     $("themeIcon").innerHTML = t === "dark" ? SUN : MOON;
+    const meta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (meta) meta.setAttribute("content", t === "dark" ? "black-translucent" : "default");
     localStorage.setItem("nm_theme", t);
   }
   applyTheme(localStorage.getItem("nm_theme") || "dark");
@@ -119,7 +121,7 @@
 
   /* ---------------- 录音器（16kHz mono Float32） ---------------- */
   class Recorder {
-    constructor(onChunk) { this.onChunk = onChunk; this.chunks = []; this.recording = false; }
+    constructor(onChunk) { this.onChunk = onChunk; this.chunks = []; this.recording = false; this.startedAt = null; }
     async start() {
       const d = micDiag();
       if (d.code !== "ok") throw new Error(d.short);
@@ -158,13 +160,15 @@
         if (drop > 0) { this._inBuf.splice(0, drop); this._consumed += drop; }
         while (this._buf.length >= 8000) {
           const chunk = new Float32Array(this._buf.splice(0, 8000));
-          this.chunks.push(chunk);
+          // 留档用拷贝：chunk 传给引擎时 ArrayBuffer 会被 transfer 而 detach
+          this.chunks.push(chunk.slice());
           this.onChunk(chunk, this.chunks);
         }
       };
       src.connect(this.proc);
       this.proc.connect(this.ctx.destination);
       this.recording = true;
+      this.startedAt = new Date();
     }
     stop() {
       this.recording = false;
@@ -179,6 +183,44 @@
       for (const c of this.chunks) { out.set(c, off); off += c.length; }
       return out;
     }
+  }
+
+  /* ---------------- WAV 编码（16kHz mono 16-bit PCM） ---------------- */
+  function encodeWav(pcm, sampleRate) {
+    sampleRate = sampleRate || 16000;
+    const n = pcm.length;
+    const buf = new ArrayBuffer(44 + n * 2);
+    const dv = new DataView(buf);
+    const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
+    writeStr(0, "RIFF");
+    dv.setUint32(4, 36 + n * 2, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    dv.setUint32(16, 16, true);          // PCM fmt chunk size
+    dv.setUint16(20, 1, true);           // PCM
+    dv.setUint16(22, 1, true);           // mono
+    dv.setUint32(24, sampleRate, true);
+    dv.setUint32(28, sampleRate * 2, true); // byte rate
+    dv.setUint16(32, 2, true);           // block align
+    dv.setUint16(34, 16, true);          // bits per sample
+    writeStr(36, "data");
+    dv.setUint32(40, n * 2, true);
+    let off = 44;
+    for (let i = 0; i < n; i++, off += 2) {
+      let s = Math.max(-1, Math.min(1, pcm[i]));
+      dv.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    }
+    return buf;
+  }
+
+  function pcmStats(pcm) {
+    let peak = 0, sum = 0;
+    for (let i = 0; i < pcm.length; i++) {
+      const v = Math.abs(pcm[i]);
+      if (v > peak) peak = v;
+      sum += pcm[i] * pcm[i];
+    }
+    return { peak, rms: pcm.length ? Math.sqrt(sum / pcm.length) : 0 };
   }
 
   let activeRec = null; // "live" | "notes" | null
@@ -223,45 +265,86 @@
   }
 
   /* ---------------- 功能一：实时转译 ---------------- */
+  const LIVE_EMPTY = "点击上方录音按钮开始说话，识别结果会实时出现在这里。全程本机离线完成。";
+  let liveWarned = false;
+
+  function setLiveRecUI(on) {
+    $("liveRecBtn").classList.toggle("recording", on);
+    $("liveRecBtn").setAttribute("aria-pressed", on ? "true" : "false");
+    $("liveRecWrap").classList.toggle("recording", on);
+    $("liveRecLabel").textContent = on ? "录音中 — 点击停止" : "开始录音";
+    $("liveWave").hidden = !on;
+    $("liveSaveAudioBtn").hidden = on || !(liveRec && liveRec.chunks.length);
+    $("livePlayBtn").hidden = on || !(liveRec && liveRec.chunks.length);
+  }
+
   $("liveRecBtn").onclick = async () => {
     if (activeRec === "live") {
       liveRec.stop(); engine.stopStream(); activeRec = null;
-      $("liveRecBtn").textContent = "● 开始录音"; $("liveRecBtn").classList.remove("recording");
-      $("liveSaveAudioBtn").hidden = false;
-      $("livePlayBtn").hidden = false;
+      setLiveRecUI(false);
+      $("liveStatus").textContent = "录音已停止";
       const pcm = liveRec.allPcm();
       if (pcm.length > 16000 && engine._lid) engine.detectLanguage("live", pcm);
       return;
     }
+    if (activeRec) { toast("请先停止当前识别"); return; }
     try {
-      if (activeRec) toast("请先停止当前识别");
       $("liveOut").innerHTML = ""; liveText = "";
       $("liveLid").hidden = true;
+      liveWarned = false;
       await engine.startStream(liveModel, "");
       liveRec = new Recorder((chunk, chunks) => {
         engine.pushAudio(chunk);
         // 每约 3 秒做一次语种识别
         if (chunks.length === 6) engine.detectLanguage("live", liveRec.allPcm());
+        // 超过 45 分钟提醒分段保存
+        if (!liveWarned && chunks.length * 8000 >= 45 * 60 * 16000) {
+          liveWarned = true;
+          toast("已录制约 45 分钟，建议停止并保存，避免内存占用过大");
+        }
       });
       await liveRec.start();
       activeRec = "live";
-      $("liveRecBtn").textContent = "■ 停止录音"; $("liveRecBtn").classList.add("recording");
+      setLiveRecUI(true);
       $("liveStatus").textContent = "正在实时识别…";
     } catch (e) { toast("无法开始录音：" + e.message); }
   };
 
   $("liveClearBtn").onclick = () => {
-    liveText = ""; $("liveOut").innerHTML = '<span class="empty">点击「开始录音」，或把音频文件拖到此处。识别全程在本机离线完成。</span>';
+    liveText = "";
+    $("liveOut").innerHTML = `<span class="empty">${LIVE_EMPTY}</span>`;
     $("liveLid").hidden = true;
   };
 
-  $("liveSaveAudioBtn").onclick = () => {
-    if (!liveRec || !liveRec.chunks.length) return;
+  // 保存录音：WAV 16-bit / 16kHz mono → <存储位置>/录音/YYYY-MM-DD/HHMMSS.wav
+  // 文字框非空时同时写一份同名 .md；文件名为「开始录音时间」，重复保存即覆盖（幂等）
+  $("liveSaveAudioBtn").onclick = async () => {
+    if (!liveRec) { toast("还没有可保存的录音"); return; }
     const pcm = liveRec.allPcm();
-    const blob = new Blob([pcm.buffer], { type: "audio/f32" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = defaultDateName() + ".f32";
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    const dur = pcm.length / 16000;
+    if (!pcm.length || dur < 0.8) { toast("录音太短（不足 1 秒），未保存"); return; }
+    const st = pcmStats(pcm);
+    if (st.peak < 0.006 || st.rms < 0.0015) { toast("未检测到有效声音，未保存"); return; }
+    const d = liveRec.startedAt || new Date();
+    const dateStr = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    const hhmmss = `${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
+    const hms = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    const wavRel = `录音/${dateStr}/${hhmmss}.wav`;
+    const mdRel = `录音/${dateStr}/${hhmmss}.md`;
+    const text = ($("liveOut").innerText || "").trim();
+    const btn = $("liveSaveAudioBtn");
+    btn.disabled = true;
+    try {
+      await NingmengStorage.saveAudio(wavRel, encodeWav(pcm));
+      if (text) {
+        await NingmengStorage.saveAudioNote(mdRel, `# ${dateStr} ${hms}\n\n${text}`);
+        toast(`已保存：${wavRel} 及同名 .md`);
+      } else {
+        toast(`已保存：${wavRel}`);
+      }
+    } catch (e) {
+      toast("保存录音失败：" + e.message);
+    } finally { btn.disabled = false; }
   };
 
   $("livePlayBtn").onclick = () => {
@@ -406,16 +489,18 @@
   $("notesRecBtn").onclick = async () => {
     if (activeRec === "notes") {
       notesRec.stop(); engine.stopStream(); activeRec = null;
-      $("notesRecBtn").textContent = "● 开始识别"; $("notesRecBtn").classList.remove("recording");
+      $("notesRecBtn").textContent = "开始识别"; $("notesRecBtn").classList.remove("recording");
+      $("notesStatus").textContent = "识别已停止";
       return;
     }
+    if (activeRec) { toast("请先停止当前识别"); return; }
     try {
       $("notesInput").value = ""; notesText = "";
       await engine.startStream(notesModel, "");
       notesRec = new Recorder(chunk => engine.pushAudio(chunk));
       await notesRec.start();
       activeRec = "notes";
-      $("notesRecBtn").textContent = "■ 停止识别"; $("notesRecBtn").classList.add("recording");
+      $("notesRecBtn").textContent = "停止识别"; $("notesRecBtn").classList.add("recording");
       $("notesStatus").textContent = "正在识别，文字进入下方文字框…";
     } catch (e) { toast("无法开始识别：" + e.message); }
   };

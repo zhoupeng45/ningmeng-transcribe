@@ -34,3 +34,6 @@ brand/logo/view-*.png
 # iOS 本地产物
 ios/dist/
 ios/build/
+
+# 本地验证截图
+_shots/

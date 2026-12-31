@@ -236,6 +236,30 @@ class Handler(BaseHTTPRequestHandler):
                         os.remove(fp)
                     return self.send_json({"ok": True})
 
+            if pathname.startswith("/api/audio/"):
+                # 二进制录音 / 同名 .md 写入与回读：<baseDir>/录音/YYYY-MM-DD/HHMMSS.wav
+                rel = unquote(pathname[len("/api/audio/"):]).strip("/")
+                segs = rel.split("/")
+                if (not rel or any(s in ("", ".", "..") for s in segs) or "\\" in rel
+                        or not rel.lower().endswith((".wav", ".md"))
+                        or not re.match(r"^[0-9A-Za-z_\u4e00-\u9fff.\-/ ]+$", rel)):
+                    return self.send_bytes(400, "bad path")
+                root = os.path.abspath(config["baseDir"])
+                fp = os.path.abspath(os.path.join(root, rel))
+                if not fp.startswith(root + os.sep):
+                    return self.send_bytes(403, "forbidden")
+                if self.command == "POST":
+                    os.makedirs(os.path.dirname(fp), exist_ok=True)
+                    with open(fp, "wb") as f:
+                        f.write(self.read_body())
+                    return self.send_json({"ok": True, "path": rel})
+                if self.command == "GET":
+                    if not os.path.isfile(fp):
+                        return self.send_bytes(404, "not found")
+                    ctype = "audio/wav" if fp.lower().endswith(".wav") else "text/plain; charset=utf-8"
+                    return self.send_file(fp, ctype)
+                return self.send_bytes(405, "method not allowed")
+
             if pathname == "/api/models" and self.command == "POST":
                 name = safe_name((qs.get("name") or ["model.gz"])[0])
                 mdir = os.path.join(config["baseDir"], "models")
