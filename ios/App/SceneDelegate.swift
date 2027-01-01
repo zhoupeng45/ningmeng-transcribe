@@ -229,10 +229,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
 
         case "setBluetoothMic":
             hifi.allowBluetoothMic = (body["enabled"] as? Bool) ?? false
-            // 若音频会话已激活，重设类别使 HFP 开关立即生效
-            if AVAudioSession.sharedInstance().isActive {
-                try? hifi.activateRecord()
-            }
+            // 前端已限制录音中禁止切换；下次 activateRecord 会按新的 HFP 开关设置会话
             respond(true, ["ok": true, "enabled": hifi.allowBluetoothMic])
 
         case "audioRoute":
@@ -355,12 +352,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
     // MARK: - 时间格式化 & 播放代理
     private func pad2(_ n: Int) -> String { String(format: "%02d", n) }
     private func dateStr(_ d: Date) -> String {
-        let c = Calendar.current.component
-        return "\(c(.year, from: d))-\(pad2(c(.month, from: d)))-\(pad2(c(.day, from: d)))"
+        let cal = Calendar.current
+        return "\(cal.component(.year, from: d))-\(pad2(cal.component(.month, from: d)))-\(pad2(cal.component(.day, from: d)))"
     }
     private func timeStr(_ d: Date) -> String {
-        let c = Calendar.current.component
-        return "\(pad2(c(.hour, from: d)))\(pad2(c(.minute, from: d)))\(pad2(c(.second, from: d)))"
+        let cal = Calendar.current
+        return "\(pad2(cal.component(.hour, from: d)))\(pad2(cal.component(.minute, from: d)))\(pad2(cal.component(.second, from: d)))"
     }
     private func iso(_ d: Date) -> String {
         let f = DateFormatter()
