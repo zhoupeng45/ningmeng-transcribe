@@ -1,5 +1,5 @@
 appname               = nmtranscribe
-version               = 1.0.0
+version               = 1.1.0
 display_name          = 柠檬转译
 desc                  = 基于 tinyASR 的本地离线语音转文字工具，全程在本机 WebAssembly 运行、音频不上传。提供实时转译、音频文件自动切段转写并保存 Markdown、以及时间戳记事本三大功能，支持实时识别与模型按需更新，适配桌面与手机。
 platform              = all
@@ -15,4 +15,4 @@ service_port          = 8901
 checkport             = true
 ctl_stop              = true
 disable_authorization_path = true
-changelog             = 1.0.0 首个本地版：实时转译、音频转写保存 md、时间戳记事本；内置中文模型，其余按需下载；白底黑字/黑底白字双皮肤，适配 iPhone 15 Pro Max。
+changelog             = 1.1.0 升级 iOS 27 液态玻璃深色皮肤、顶栏本机/蓝牙麦克风切换与蓝牙耳机自动检测提示；录音改为原生直采 48kHz/24-bit 无损 WAV 存档、原生扬声器播放，新增开始/暂停/停止与计时器；保留实时转译、音频转写、时间戳记事本、内置中文模型与双皮肤。

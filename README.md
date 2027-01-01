@@ -24,7 +24,7 @@
 
 1. 在能联网的 Windows 机器上进入 `fpk/` 目录执行 `bash build.sh`：
    - 自动拉取 tinyASR 引擎与中文模型包并内置进应用；
-   - 调用 `fnpack.exe build` 生成签名版 `dist/柠檬转译-1.0.0-root.fpk`。
+   - 调用 `fnpack.exe build` 生成签名版 `dist/柠檬转译-1.1.0-root.fpk`。
 2. 在飞牛 NAS「应用中心 → 手动安装」选择该 `.fpk`。
 3. **安装向导会要求填写文件存储目录**（如 `/vol1/柠檬转译`），转写的 `.md` 与新下载的模型都存这里，程序自动建好文件夹。
 4. 安装后在桌面打开「柠檬转译」，手机与桌面浏览器均可使用（端口 8901）。
@@ -54,7 +54,7 @@
 
 - 非 root 运行（`run-as: package` + `micro_app = true`），符合商店审核要求；
 - 安装时不要求选目录，数据存应用私有目录并通过 data-share 共享到「文件」→ `nmtranscribe/data`；
-- `cd fpk-store && bash build.sh` 生成签名版 `dist/柠檬转译-1.0.0-store.fpk`。
+- `cd fpk-store && bash build.sh` 生成签名版 `dist/柠檬转译-1.1.0-store.fpk`。
 - 提交：飞牛开发者系统（扫码申请开发者入口 → 审核通过后填应用信息、传签名 fpk/图标/截图/描述），或 FN 软仓（Gitee 仓库放 `fnrc.json` 填 fpk 直链）。
 
 上架描述文案与开源合规注意事项见 [`legal/上架合规说明.md`](legal/上架合规说明.md)。

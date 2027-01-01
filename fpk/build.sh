@@ -32,6 +32,6 @@ done
 echo "打包签名版 fpk …"
 ./fnpack.exe build
 mkdir -p dist
-cp nmtranscribe.fpk "dist/柠檬转译-1.0.0-root.fpk"
+cp nmtranscribe.fpk "dist/柠檬转译-1.1.0-root.fpk"
 rm -f nmtranscribe.fpk
-echo "完成：dist/柠檬转译-1.0.0-root.fpk"
+echo "完成：dist/柠檬转译-1.1.0-root.fpk"
