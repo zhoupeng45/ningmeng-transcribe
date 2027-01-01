@@ -146,6 +146,7 @@
     <section class="panel" id="panel-notes">
       <div class="toolbar notes-toolbar">
         <button id="notesRecBtn" class="btn primary rec-btn" disabled>开始识别</button>
+        <button id="notesStopBtn" class="btn" hidden>停止</button>
         <button id="notesClearBtn" class="btn">清空</button>
       </div>
       <div class="status-row"><span id="notesStatus" class="status"></span></div>
@@ -230,6 +231,22 @@
               <button id="importModelBtn" class="btn">导入模型文件</button>
               <input type="file" id="importModelInput" accept=".gz,.tzf" hidden>
             </div>
+          </div>
+        </div>
+        <div class="set-card">
+          <div class="set-item">
+            <div class="set-title">识别精度</div>
+            <div class="set-sub">高精度：全上下文 beam 4 + 停止后二遍校正，错字更少、断句标点更准，处理稍慢；标准：贪心解码，速度最快。实时跟读不受影响。</div>
+            <div class="seg" id="precisionSeg">
+              <button id="precStandard" class="seg-btn">标准（最快）</button>
+              <button id="precHigh" class="seg-btn active">高精度（推荐）</button>
+            </div>
+          </div>
+          <div class="set-item">
+            <div class="set-title">热词 / 专有名词</div>
+            <div class="set-sub">每行或逗号分隔填写人名、公司、股票名、专业术语等，识别时会提高这些词的命中率（纯本机，不上传）。对模型已认识的词效果最明显。</div>
+            <textarea id="hotwordsInput" class="input hotwords" rows="4" placeholder="例如：宁德时代&#10;茅台&#10;柠檬转译&#10;张三"></textarea>
+            <button id="saveHotwordsBtn" class="btn primary">保存热词</button>
           </div>
         </div>
         <div class="set-card">

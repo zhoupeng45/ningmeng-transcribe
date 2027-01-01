@@ -306,15 +306,18 @@
     }).join("");
   }
 
+  let liveSessionBase = 0, notesSessionBase = 0; // 当前识别 session 之前的文字长度（replace 只替换本 session）
   function handleLiveEvents(ev, reset) {
-    if (reset) { liveText = ""; }
-    let delta = "";
+    if (reset) { liveText = ""; liveSessionBase = 0; }
+    let delta = "", replaced = null;
     for (const e of ev) {
       if (e.type === "commit") delta += wordsToText(e.words, false);
+      else if (e.type === "replace") replaced = wordsToText(e.words, false); // tinypar 全上下文段落标点
       else if (e.type === "partial") { /* 可选：临时词 */ }
     }
-    if (delta) {
-      liveText += delta;
+    if (replaced !== null) liveText = liveText.slice(0, liveSessionBase) + replaced;
+    else if (delta) liveText += delta;
+    if (delta || replaced !== null) {
       const out = $("liveOut");
       if (out.querySelector(".empty")) out.innerHTML = "";
       out.textContent = liveText;
@@ -323,21 +326,22 @@
   }
 
   function handleNotesEvents(ev, reset) {
-    if (reset) notesText = "";
-    let delta = "";
+    if (reset) { notesText = ""; notesSessionBase = 0; }
+    let delta = "", replaced = null;
     for (const e of ev) {
       if (e.type === "commit") delta += wordsToText(e.words, false);
+      else if (e.type === "replace") replaced = wordsToText(e.words, false);
     }
-    if (delta) {
-      notesText += delta;
-      $("notesInput").value = notesText;
-    }
+    if (replaced !== null) notesText = notesText.slice(0, notesSessionBase) + replaced;
+    else if (delta) notesText += delta;
+    if (delta || replaced !== null) $("notesInput").value = notesText;
   }
 
   /* ---------------- 功能一：实时转译 ---------------- */
   const LIVE_EMPTY = "点击「开始录音」开始说话，识别结果会实时出现在这里；同时以原始高保真音质留存录音，可当录音机使用。全程本机离线完成。";
   const IOS = !!NingmengStorage.isIOS;
   let liveChunkCount = 0, liveWarned = false, lidRing = [];
+  let liveLang = ""; // 实时转译当前语种（暂停后继续时沿用，保持识别一致）
 
   // iOS 原生推流入口：HiFiRecorder 每约 0.1 秒推来 16kHz Int16 base64
   window.NM = {
@@ -345,11 +349,13 @@
       if (activeRec !== "live" && activeRec !== "notes") return;
       const pcm = decode16Base64(b64);
       if (activeRec === "notes") { engine.pushAudio(pcm); return; }
-      if (liveState !== "recording" || !liveRec) return;
+      // paused 时仍允许接收原生 flush 出的尾包，交给引擎缓冲，稍后由 flushStream 一次性冲刷
+      if ((liveState !== "recording" && liveState !== "paused") || !liveRec) return;
       liveChunkCount++;
       lidRing.push(pcm);
       if (lidRing.length > 30) lidRing.shift();
       engine.pushAudio(pcm);
+      if (liveState === "recording") livePcmAll.push(pcm.slice());
       if (liveChunkCount % 30 === 0 && engine._lid) {
         const n = lidRing.reduce((s, c) => s + c.length, 0);
         const buf = new Float32Array(n);
@@ -437,6 +443,7 @@
   }
 
   function feedLiveChunk(pcm, chunks) {
+    if (liveState === "recording") livePcmAll.push(pcm.slice());
     engine.pushAudio(pcm);
     if (IOS) return;
     liveChunkCount++;
@@ -444,13 +451,18 @@
     checkLiveWarn();
   }
 
+  let livePcmAll = []; // 实时转译累计的 16kHz PCM（用于停止后二遍全上下文校正）
+  let liveFinalizing = false;
+
   async function startNewSession() {
     if (activeRec) { toast("请先停止当前识别"); return; }
     if (liveRec && liveRec.started) { try { await liveRec.discard(); } catch (_) {} }
     $("liveOut").innerHTML = ""; liveText = "";
     $("liveLid").hidden = true;
     liveChunkCount = 0; liveWarned = false; lidRing = [];
+    livePcmAll = []; liveFinalizing = false; liveLang = "";
     stopPlayback();
+    liveSessionBase = 0;
     await engine.startStream(liveModel, "");
     liveRec = IOS ? new NativeRecorder() : new Recorder(feedLiveChunk);
     await liveRec.start();
@@ -460,25 +472,38 @@
     $("liveStatus").textContent = "正在实时识别与高保真录音…";
   }
 
+  // 暂停 = 只停止采集新音频（不留空白），并把已录音频的识别结果冲刷完整（文字补齐）
   async function pauseSession() {
     if (!liveRec) return;
     try { await liveRec.pause(); } catch (e) { toast("暂停失败：" + e.message); return; }
     timerPause();
     setLiveUI("paused");
-    $("liveStatus").textContent = "已暂停 · 点击「继续」接着录";
+    $("liveStatus").textContent = "已暂停 · 正在补识别…";
+    // 等原生 flush 的尾包到达引擎后，冲刷 session_finish 把缓冲文字 commit 出来
+    setTimeout(() => { if (liveState === "paused") engine.flushStream(); }, 250);
+    setTimeout(() => {
+      if (liveState === "paused") $("liveStatus").textContent = "已暂停 · 文字已补全，点击「继续」接着录";
+    }, 900);
   }
 
+  // 继续 = 用同一模型/语种/热词新建识别 session，采集新音频并追加到已有文字后
   async function resumeSession() {
     if (!liveRec) return;
-    try { await liveRec.resume(); } catch (e) { toast("继续失败：" + e.message); return; }
+    try {
+      liveSessionBase = liveText.length;
+      await engine.startStream(liveModel, liveLang);
+      await liveRec.resume();
+    } catch (e) { toast("继续失败：" + e.message); return; }
     timerStart();
     setLiveUI("recording");
     $("liveStatus").textContent = "正在实时识别与高保真录音…";
   }
 
   async function stopSession() {
-    if (!liveRec) return;
+    if (!liveRec || liveFinalizing) return;
+    liveFinalizing = true;
     try { await liveRec.stop(); } catch (e) { toast("停止录音失败：" + e.message); }
+    // 冲刷缓冲文字（暂停时可能已冲刷过，再冲刷一次是安全的空操作）
     engine.stopStream();
     activeRec = null;
     timerPause();
@@ -488,6 +513,28 @@
     if (!IOS && liveRec.hasAudio && engine._lid) {
       try { engine.detectLanguage("live", liveRec.allPcm()); } catch (_) {}
     }
+    // 二遍全上下文高精度校正：整段 16kHz PCM 重跑 beam 4 + 热词，替换流式结果
+    if (engine.precision !== "standard" && livePcmAll.length > 16000 * 2) {
+      $("liveStatus").textContent = "已停止 · 正在全上下文校正文字…";
+      try {
+        const total = livePcmAll.reduce((s, c) => s + c.length, 0);
+        const all = new Float32Array(total);
+        let off = 0; for (const c of livePcmAll) { all.set(c, off); off += c.length; }
+        const refined = await engine.refine(liveModel, liveLang, all);
+        const txt = (refined || "").trim();
+        if (txt) {
+          liveText = txt;
+          const out = $("liveOut");
+          if (out.querySelector(".empty")) out.innerHTML = "";
+          out.textContent = liveText;
+          out.scrollTop = out.scrollHeight;
+        }
+      } catch (_) {}
+      if (liveState === "stopped") {
+        $("liveStatus").textContent = `已停止 · 录制 ${fmtTime(dur * 1000)}，文字已高精度校正，可播放、保存或开始新一条`;
+      }
+    }
+    liveFinalizing = false;
   }
 
   function clearLiveText() {
@@ -778,25 +825,57 @@
     toast("已追加时间戳条目");
   };
   $("notesSaveBtn").onclick = () => saveNotesDoc();
+  let notesState = "idle"; // idle | recording | paused
+  let notesLang = "";
+  function setNotesUI(state) {
+    notesState = state;
+    $("notesRecBtn").classList.toggle("recording", state === "recording");
+    $("notesRecBtn").classList.toggle("paused", state === "paused");
+    $("notesRecBtn").textContent = state === "recording" ? "暂停" : state === "paused" ? "继续" : "开始识别";
+    $("notesStopBtn").hidden = state === "idle";
+  }
+  async function stopNotes() {
+    if (!notesRec) return;
+    try { await notesRec.stop(); } catch (_) {}
+    engine.stopStream(); activeRec = null;
+    setNotesUI("idle");
+    $("notesStatus").textContent = "识别已停止";
+  }
   $("notesRecBtn").onclick = async () => {
-    if (activeRec === "notes") {
-      try { await notesRec.stop(); } catch (_) {}
-      engine.stopStream(); activeRec = null;
-      $("notesRecBtn").textContent = "开始识别"; $("notesRecBtn").classList.remove("recording");
-      $("notesStatus").textContent = "识别已停止";
+    if (notesState === "recording") {
+      // 暂停 = 停采集 + 冲刷已录文字
+      try { await notesRec.pause(); } catch (e) { toast("暂停失败：" + e.message); return; }
+      setNotesUI("paused");
+      $("notesStatus").textContent = "已暂停 · 正在补识别…";
+      setTimeout(() => { if (notesState === "paused") engine.flushStream(); }, 250);
+      setTimeout(() => {
+        if (notesState === "paused") $("notesStatus").textContent = "已暂停 · 文字已补全，点击「继续」接着识别";
+      }, 900);
+      return;
+    }
+    if (notesState === "paused") {
+      // 继续 = 新建识别 session 追加文字，恢复采集
+      try {
+        notesSessionBase = notesText.length;
+        await engine.startStream(notesModel, notesLang);
+        await notesRec.resume();
+      } catch (e) { toast("继续失败：" + e.message); return; }
+      setNotesUI("recording");
+      $("notesStatus").textContent = "正在识别，文字进入下方文字框…";
       return;
     }
     if (activeRec) { toast("请先停止当前识别"); return; }
     try {
-      $("notesInput").value = ""; notesText = "";
+      $("notesInput").value = ""; notesText = ""; notesLang = ""; notesSessionBase = 0;
       await engine.startStream(notesModel, "");
       notesRec = IOS ? new NativeRecorder() : new Recorder(chunk => engine.pushAudio(chunk));
       await notesRec.start();
       activeRec = "notes";
-      $("notesRecBtn").textContent = "停止识别"; $("notesRecBtn").classList.add("recording");
+      setNotesUI("recording");
       $("notesStatus").textContent = "正在识别，文字进入下方文字框…";
     } catch (e) { toast("无法开始识别：" + (e.message || e)); }
   };
+  $("notesStopBtn").onclick = stopNotes;
   $("notesClearBtn").onclick = () => { $("notesInput").value = ""; notesText = ""; $("notesStatus").textContent = ""; };
 
   /* ---------------- 设置抽屉 ---------------- */
@@ -878,6 +957,33 @@
     }
     renderMicSource();
   };
+  // 识别精度档与热词：持久化到 localStorage，实时作用于引擎
+  function loadRecogPrefs() {
+    try {
+      const p = localStorage.getItem("nm.precision");
+      engine.precision = (p === "standard" || p === "high") ? p : "high";
+      engine.hotwords = localStorage.getItem("nm.hotwords") || "";
+    } catch (_) {}
+    $("precStandard").classList.toggle("active", engine.precision === "standard");
+    $("precHigh").classList.toggle("active", engine.precision === "high");
+    $("hotwordsInput").value = engine.hotwords;
+  }
+  function setPrecision(p) {
+    engine.precision = p;
+    try { localStorage.setItem("nm.precision", p); } catch (_) {}
+    $("precStandard").classList.toggle("active", p === "standard");
+    $("precHigh").classList.toggle("active", p === "high");
+    toast(p === "high" ? "已切换为高精度（beam 4 + 二遍校正）" : "已切换为标准（最快）");
+  }
+  $("precStandard").onclick = () => setPrecision("standard");
+  $("precHigh").onclick = () => setPrecision("high");
+  $("saveHotwordsBtn").onclick = () => {
+    engine.hotwords = $("hotwordsInput").value.trim();
+    try { localStorage.setItem("nm.hotwords", engine.hotwords); } catch (_) {}
+    toast(engine.hotwords ? "热词已保存，下次开始识别生效" : "热词已清空");
+  };
+  loadRecogPrefs();
+
   $("settingsBtn").onclick = () => { $("settingsMask").hidden = false; renderModelList(); };
   $("closeSettings").onclick = () => { $("settingsMask").hidden = true; };
   $("settingsMask").onclick = e => { if (e.target === $("settingsMask")) $("settingsMask").hidden = true; };

@@ -337,6 +337,19 @@ body {
 [data-theme="dark"] .input { background: rgba(255,255,255,.06); border-color: var(--glass-edge); }
 .input::placeholder { color: var(--faint); }
 .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+textarea.hotwords { width: 100%; resize: vertical; line-height: 1.5; margin-bottom: 9px; }
+.seg { display: flex; gap: 6px; margin: 9px 0 2px; }
+.seg-btn {
+  flex: 1; font: inherit; font-size: 13px; font-weight: 600; padding: 9px 10px;
+  border-radius: 11px; border: 1px solid var(--line); background: var(--surface);
+  color: var(--muted); cursor: pointer; transition: background .18s, color .18s, border-color .18s, box-shadow .18s;
+}
+[data-theme="dark"] .seg-btn { background: rgba(255,255,255,.06); border-color: var(--glass-edge); }
+.seg-btn.active {
+  background: var(--accent); border-color: var(--accent); color: #fff;
+  box-shadow: 0 4px 14px var(--accent-soft);
+}
+.seg-btn:active { transform: scale(.98); }
 textarea.out:focus, div.out:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--glass-shadow); }
 .toolbar { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
 .status-row { margin: 10px 0 2px; text-align: center; }

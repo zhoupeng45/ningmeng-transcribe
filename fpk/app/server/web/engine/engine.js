@@ -91,6 +91,20 @@
       this._srcCache = null;
       this._worker = null;
       this._lid = null;
+      // 识别精度与热词（由前端设置页写入，持久化在 localStorage）
+      this.precision = "high"; // "standard" (beam 1) | "high" (beam 4)
+      this.hotwords = "";
+      this._refineWait = null;
+    }
+
+    // 全上下文 pass 的 beam：高精度 4，标准 1（流式实时文本始终贪心，不受影响）
+    get beam() { return this.precision === "standard" ? 1 : 4; }
+
+    // 把热词表组装为 tinyASR 的 context 偏置对象（title 字段优先级最高）
+    get context() {
+      const words = (this.hotwords || "").split(/[\n,，、;；\s]+/).map(s => s.trim()).filter(Boolean);
+      const title = words.slice(0, 200).join(" ");
+      return title ? { title, score: 1.5 } : null;
     }
 
     async _loadSources() {
@@ -186,6 +200,13 @@
       else if (m.type === "error") { this.onError(m.text); }
       else if (m.type === "filedone") { this.onStatus("转写完成 · " + m.rtf.toFixed(1) + "× 实时"); }
       else if (m.type === "stopped") { this.onStatus("已停止"); }
+      else if (m.type === "flushed") { /* 暂停冲刷完成，前端据此更新状态 */ }
+      else if (m.type === "refined") {
+        if (this._refineWait && this._refineWait.id === m.id) {
+          const done = this._refineWait.resolve; this._refineWait = null;
+          done(m.text);
+        }
+      }
     }
 
     _onLidMessage(m) {
@@ -275,7 +296,7 @@
     // 实时识别：开始
     async startStream(file, lang) {
       await this.ensureModel(file);
-      this._worker.postMessage({ type: "start", file, lang: this.resolveLang(file, lang) });
+      this._worker.postMessage({ type: "start", file, lang: this.resolveLang(file, lang), beam: this.beam, context: this.context });
     }
 
     // 实时识别：喂入 16kHz mono Float32 音频块
@@ -286,10 +307,15 @@
     // 实时识别：语言切换后重放已录制的块
     replay(file, lang, chunks, finish) {
       const bufs = chunks.map(c => c.buffer);
-      this._worker.postMessage({ type: "replay", file, lang: this.resolveLang(file, lang), chunks, finish }, bufs);
+      this._worker.postMessage({ type: "replay", file, lang: this.resolveLang(file, lang), chunks, finish, beam: this.beam, context: this.context }, bufs);
     }
 
-    // 实时识别：结束
+    // 暂停冲刷：触发 session_finish 提交缓冲文字，但不发 stopped 状态
+    flushStream() {
+      this._worker.postMessage({ type: "flush" });
+    }
+
+    // 实时识别：结束（触发 session_finish，把缓冲里未提交的文字冲刷出来，保留 replace 段落事件）
     stopStream() {
       this._worker.postMessage({ type: "stop" });
     }
@@ -297,7 +323,19 @@
     // 文件转写：整段 16kHz mono Float32
     async transcribeFile(file, lang, pcm) {
       await this.ensureModel(file);
-      this._worker.postMessage({ type: "file", file, lang: this.resolveLang(file, lang), x: pcm }, [pcm.buffer]);
+      this._worker.postMessage({ type: "file", file, lang: this.resolveLang(file, lang), x: pcm, beam: this.beam, context: this.context }, [pcm.buffer]);
+    }
+
+    // 二遍全上下文高精度校正：对整段 16kHz PCM 重跑，Promise 返回更准的纯文本
+    refine(file, lang, pcm) {
+      return new Promise((resolve, reject) => {
+        if (!this._worker) { reject(new Error("引擎未就绪")); return; }
+        const id = ++this._refineSeq || (this._refineSeq = 1);
+        this._refineWait = { id, resolve };
+        const copy = pcm.slice(); // 防止调用方 buffer 被 transfer detach
+        this._worker.postMessage({ type: "refine", file, lang: this.resolveLang(file, lang),
+          beam: this.precision === "standard" ? 1 : 4, context: this.context, x: copy, id }, [copy.buffer]);
+      });
     }
   }
 
