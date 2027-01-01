@@ -157,6 +157,10 @@ final class HiFiRecorder {
         tail = 0
         pending16 = []
         try? FileManager.default.removeItem(at: pcmPath)
+        // FileHandle(forWritingTo:) 要求文件已存在，必须先创建空文件
+        guard FileManager.default.createFile(atPath: pcmPath.path, contents: nil) else {
+            throw HiFiError("无法创建录音临时文件 \(pcmPath.lastPathComponent)")
+        }
         pcmHandle = try FileHandle(forWritingTo: pcmPath)
         isRecording = true
         isPaused = false
@@ -287,6 +291,9 @@ final class HiFiRecorder {
         let floatSize = MemoryLayout<Float>.size
         let totalFloats = sampleCount
         let dataBytes = totalFloats * 3
+        guard FileManager.default.createFile(atPath: dest.path, contents: nil) else {
+            throw NSError(domain: "hifi", code: 2, userInfo: [NSLocalizedDescriptionKey: "无法创建 WAV 文件"])
+        }
         let out = try FileHandle(forWritingTo: dest)
         defer { try? out.close() }
 
