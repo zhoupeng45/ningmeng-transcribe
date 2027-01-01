@@ -101,9 +101,12 @@ final class HiFiRecorder {
     }
 
     /// 激活播放会话：确保从扬声器 / 蓝牙耳机 A2DP 输出，而不是听筒
+    /// 注意：.playback 类别不能带 .defaultToSpeaker / .allowBluetoothA2DP 等选项，
+    /// 否则 iOS 抛 OSStatus -50 (kAudio_ParamError)。.playback 默认即走扬声器并支持蓝牙 A2DP 输出。
     func activatePlayback() throws {
         let s = AVAudioSession.sharedInstance()
-        try s.setCategory(.playback, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+        try? s.setActive(false)
+        try s.setCategory(.playback, mode: .default)
         try s.setActive(true)
     }
 

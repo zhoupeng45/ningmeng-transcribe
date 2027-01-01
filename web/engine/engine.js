@@ -128,11 +128,11 @@
 
     async init() {
       if (this.ready) return;
-      this.onStatus("正在初始化离线识别引擎…");
-      const src = await this._loadSources();
       const threads = self.crossOriginIsolated && typeof SharedArrayBuffer === "function"
         ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
       this.threads = threads;
+      this.onStatus("正在初始化离线引擎 · " + threads + " 线程…");
+      const src = await this._loadSources();
 
       const [wasm, vad, para, lidModel, lidWasm, mt] = await Promise.all([
         this._pickWasm("tinyasr"),

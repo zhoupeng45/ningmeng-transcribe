@@ -1008,8 +1008,13 @@
     }
     try {
       await engine.init();
-      // 中文包已内置，启动时静默自动加载，避免首次录音时才弹"正在下载模型"提示
-      await engine.ensureModel("zh.tzf", null, true);
+      // 中文包已内置，启动时静默预载（不弹下载条/toast），仅在状态行轻量显示加载百分比
+      await engine.ensureModel("zh.tzf", p => {
+        const s = `加载内置中文模型 ${(p * 100).toFixed(0)}%`;
+        $("liveStatus").textContent = s; $("setEngine").textContent = s;
+      }, true);
+      $("liveStatus").textContent = `引擎就绪 · ${engine.threads} 线程 · 纯本地离线`;
+      $("setEngine").textContent = `引擎就绪 · ${engine.threads} 线程 · 纯本地离线`;
       renderModelList();
       $("liveRecBtn").disabled = false;
       $("notesRecBtn").disabled = false;
