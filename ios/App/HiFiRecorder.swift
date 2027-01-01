@@ -15,6 +15,12 @@ import AVFoundation
  *    声音播放走蓝牙 A2DP；避免 HFP 把采样率压到 16kHz 并让 iPhone 进入"通话模式"。
  *    若用户确实要用 AirPods 麦克风说话，可显式开启 allowBluetoothMic（此时为 16kHz 有损）。
  */
+/// 供 Result 使用的轻量错误类型（Swift 的 String 不遵循 Error）
+struct HiFiError: Error {
+    let message: String
+    init(_ msg: String) { self.message = msg }
+}
+
 final class HiFiRecorder {
 
     /// 推送 16kHz mono Int16 little-endian PCM 的 base64 数据块
@@ -114,25 +120,25 @@ final class HiFiRecorder {
     // MARK: - 录制控制
 
     /// 请求系统麦克风权限并启动录音；返回实际采样率
-    func start(completion: @escaping (Result<Double, String>) -> Void) {
+    func start(completion: @escaping (Result<Double, HiFiError>) -> Void) {
         let s = AVAudioSession.sharedInstance()
         switch s.recordPermission {
         case .granted:
             do { try begin() ; completion(.success(sampleRate)) }
-            catch { completion(.failure(error.localizedDescription)) }
+            catch { completion(.failure(HiFiError(error.localizedDescription))) }
         case .denied:
-            completion(.failure("麦克风权限已被拒绝，请在「设置 → 柠檬转译」中允许"))
+            completion(.failure(HiFiError("麦克风权限已被拒绝，请在「设置 → 柠檬转译」中允许")))
         case .undetermined:
             s.requestRecordPermission { [weak self] ok in
                 guard let self = self else { return }
                 DispatchQueue.main.async {
-                    if !ok { completion(.failure("麦克风权限被拒绝")); return }
+                    if !ok { completion(.failure(HiFiError("麦克风权限被拒绝"))); return }
                     do { try self.begin(); completion(.success(self.sampleRate)) }
-                    catch { completion(.failure(error.localizedDescription)) }
+                    catch { completion(.failure(HiFiError(error.localizedDescription))) }
                 }
             }
         @unknown default:
-            completion(.failure("未知的麦克风权限状态"))
+            completion(.failure(HiFiError("未知的麦克风权限状态")))
         }
     }
 
@@ -150,7 +156,7 @@ final class HiFiRecorder {
         outTotal = 0
         tail = 0
         pending16 = []
-        FileManager.default.removeItem(at: pcmPath)
+        try? FileManager.default.removeItem(at: pcmPath)
         pcmHandle = try FileHandle(forWritingTo: pcmPath)
         isRecording = true
         isPaused = false

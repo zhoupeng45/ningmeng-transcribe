@@ -242,8 +242,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
                 switch result {
                 case .success(let rate):
                     respond(true, ["sampleRate": Int(rate), "startedAt": self.iso(self.hifi.startedAt)])
-                case .failure(let msg):
-                    respond(false, msg)
+                case .failure(let err):
+                    respond(false, err.message)
                 }
             }
 
