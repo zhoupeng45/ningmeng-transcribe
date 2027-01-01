@@ -137,6 +137,8 @@
     async importModel(name, base64) { return this._call("importModel", { name, base64 }); },
     // iOS：调用原生 UIDocumentPicker 选文件，返回 {name, url, size}；取消返回 {cancelled:true}
     async pickAudio() { return this._call("pickAudio"); },
+    // iOS：多选文本文件（热词 .txt/.md），返回 {files:[{name,url,size}]}；取消返回 {cancelled:true}
+    async pickFiles() { return this._call("pickFiles"); },
     // iOS：查询 AVAudioSession 实际采样率与模式（用于显示录音规格）
     async audioInfo() { return this._call("audioInfo"); },
     // iOS：原生高保真录音（AVAudioEngine 直采 48kHz，绕开 WebRTC voice-processing）
@@ -176,6 +178,7 @@
     saveAudioNote: (...a) => current.saveAudioNote(...a),
     getInfo: (...a) => current.getInfo(...a),
     pickAudio: (...a) => current.pickAudio(...a),
+    pickFiles: (...a) => current.pickFiles && current.pickFiles(...a),
     audioInfo: (...a) => current.audioInfo && current.audioInfo(...a),
     recStart: (...a) => current.recStart && current.recStart(...a),
     recPause: (...a) => current.recPause && current.recPause(...a),

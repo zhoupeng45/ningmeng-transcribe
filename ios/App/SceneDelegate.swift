@@ -17,6 +17,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
     private var filePickerCompletion: (([URL]?) -> Void)?
     // 原生桥 pickAudio 的回调（绕开 WKWebView input.files 转换不稳定的问题）
     private var pickAudioRespond: ((Bool, Any) -> Void)?
+    // 原生桥 pickFiles 的回调（多选文本文件，如热词 .txt/.md）
+    private var pickFilesRespond: ((Bool, Any) -> Void)?
 
     func scene(_ scene: UIScene,
                willConnectTo session: UISceneSession,
@@ -67,6 +69,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
         let wv = WKWebView(frame: .zero, configuration: config)
         wv.translatesAutoresizingMaskIntoConstraints = false
         wv.scrollView.contentInsetAdjustmentBehavior = .automatic
+        // 禁用双指捏合缩放：作为原生质感 App，不允许网页式放大缩小破坏布局
+        wv.scrollView.pinchGestureRecognizer?.isEnabled = false
+        wv.scrollView.minimumZoomScale = 1.0
+        wv.scrollView.maximumZoomScale = 1.0
         wv.uiDelegate = self
         if let url = URL(string: (server?.baseURL ?? "http://127.0.0.1/") + "index.html") {
             wv.load(URLRequest(url: url))
@@ -143,11 +149,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         let handler = filePickerCompletion
         let respond = pickAudioRespond
+        let filesRespond = pickFilesRespond
         filePickerCompletion = nil
         pickAudioRespond = nil
+        pickFilesRespond = nil
         filePicker = nil
         guard !urls.isEmpty else {
             respond?(false, "未选取到文件")
+            filesRespond?(false, "未选取到文件")
             handler?(nil)
             return
         }
@@ -158,6 +167,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
                 respond(true, first)
             } else {
                 respond(false, "无法读取所选文件")
+            }
+        }
+        if let filesRespond = filesRespond {
+            // 多选文本文件桥：把全部已导入文件的本地服务 URL 交回网页
+            if !imported.isEmpty {
+                filesRespond(true, ["files": imported])
+            } else {
+                filesRespond(false, "无法读取所选文件")
             }
         }
         if let handler = handler {
@@ -180,12 +197,15 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
         let handler = filePickerCompletion
         let respond = pickAudioRespond
+        let filesRespond = pickFilesRespond
         filePickerCompletion = nil
         pickAudioRespond = nil
+        pickFilesRespond = nil
         filePicker = nil
         controller.dismiss(animated: true)
         handler?(nil)
         respond?(true, ["cancelled": true])
+        filesRespond?(true, ["cancelled": true])
     }
 
     // MARK: - 原生文件桥接
@@ -219,6 +239,15 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
             picker.delegate = self
             filePicker = picker
             pickAudioRespond = respond
+            window?.rootViewController?.present(picker, animated: true)
+
+        case "pickFiles":
+            // 多选文本文件（热词 .txt/.md）：复用同一 UIDocumentPicker 与本地服务导入链路
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.item], asCopy: true)
+            picker.allowsMultipleSelection = true
+            picker.delegate = self
+            filePicker = picker
+            pickFilesRespond = respond
             window?.rootViewController?.present(picker, animated: true)
 
         case "info":

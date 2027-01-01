@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -246,7 +246,11 @@
             <div class="set-title">热词 / 专有名词</div>
             <div class="set-sub">每行或逗号分隔填写人名、公司、股票名、专业术语等，识别时会提高这些词的命中率（纯本机，不上传）。对模型已认识的词效果最明显。</div>
             <textarea id="hotwordsInput" class="input hotwords" rows="4" placeholder="例如：宁德时代&#10;茅台&#10;柠檬转译&#10;张三"></textarea>
-            <button id="saveHotwordsBtn" class="btn primary">保存热词</button>
+            <div class="hotwords-actions">
+              <button id="saveHotwordsBtn" class="btn primary">保存热词</button>
+              <button id="importHotwordsBtn" class="btn">从文件导入</button>
+              <input type="file" id="importHotwordsInput" accept=".txt,.md,.markdown,.text,text/plain,text/markdown" multiple hidden>
+            </div>
           </div>
         </div>
         <div class="set-card">

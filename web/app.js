@@ -982,6 +982,105 @@
     try { localStorage.setItem("nm.hotwords", engine.hotwords); } catch (_) {}
     toast(engine.hotwords ? "热词已保存，下次开始识别生效" : "热词已清空");
   };
+  // 热词批量导入：从 .txt / .md / .text 文本中解析词条，追加并去重
+  const HOTWORD_MAX = 1500;      // 上限词数（context 过长会稀释偏置、拖慢识别）
+  const HOTWORD_MAX_CHARS = 8000; // 拼接成 context 的文本长度上限
+  function parseHotwordText(text) {
+    const out = [];
+    for (let raw of String(text || "").split(/\r?\n/)) {
+      let line = raw.trim();
+      if (!line) continue;
+      // 纯 Markdown 标题行（# 分组）不作为热词
+      if (/^#{1,6}\s/.test(line)) continue;
+      // 去掉 URL，避免 https:// 被截成词条
+      line = line.replace(/https?:\/\/\S+/g, " ");
+      // 去掉加粗/行内代码等强调符号
+      line = line.replace(/[*_`~]{1,3}/g, "");
+      // 剥离引用 >、列表 -/*/+、数字序号 1. / 1)、任务框 [ ]
+      line = line.replace(/^\s*>\s*/, "")
+                  .replace(/^\s*[-*+•·]\s*/, "")
+                  .replace(/^\s*\d+[.)、]\s*/, "")
+                  .replace(/^\s*\[[ xX]\]\s*/, "")
+                  .trim();
+      if (!line) continue;
+      // 兼容「中文词 拼音」「中文词,拼音」「中文词(拼音)」「中文词 [拼音]」输入法词库格式，只取中文词
+      const m = line.match(/^([\u4e00-\u9fff·]+)[\s,，;；:(（\[]+[A-Za-z][A-Za-z0-9\]]*$/);
+      if (m) line = m[1].trim();
+      // 去掉行内独立的 [拼音] / (拼音) 注音
+      line = line.replace(/[\[（(][A-Za-z][A-Za-z0-9]*[\]）)]/g, "");
+      // 按逗号/分号/顿号/斜杠/空白再拆分（一行多词）
+      for (const w of line.split(/[,，、;；\s/|]+/)) {
+        const t = w.trim().replace(/^[「『"']+|[」』"']+$/g, "");
+        if (t && /[\u4e00-\u9fffA-Za-z0-9·\-]/.test(t)) out.push(t);
+      }
+    }
+    return out;
+  }
+  function mergeHotwords(newWords) {
+    const existing = parseHotwordText($("hotwordsInput").value);
+    const seen = new Set();
+    const merged = [];
+    for (const w of existing.concat(newWords)) {
+      if (seen.has(w)) continue;
+      seen.add(w);
+      merged.push(w);
+      if (merged.length >= HOTWORD_MAX) break;
+    }
+    // 按 context 字符长度截断，避免偏置被稀释
+    const final = [];
+    let chars = 0;
+    for (const w of merged) {
+      const len = w.length + 1;
+      if (chars + len > HOTWORD_MAX_CHARS && final.length) break;
+      final.push(w);
+      chars += len;
+      if (final.length >= HOTWORD_MAX) break;
+    }
+    $("hotwordsInput").value = final.join("\n");
+    engine.hotwords = final.join("\n");
+    try { localStorage.setItem("nm.hotwords", engine.hotwords); } catch (_) {}
+    return { added: final.length - existing.length, total: final.length, capped: merged.length > final.length };
+  }
+  async function importHotwordFiles(files) {
+    const texts = [];
+    for (const f of files) {
+      try {
+        let txt = "";
+        if (typeof f.text === "function") txt = await f.text();
+        else if (f.url) {
+          const resp = await fetch(f.url);
+          if (!resp.ok) throw new Error("HTTP " + resp.status);
+          txt = await resp.text();
+        }
+        if (txt) texts.push(txt);
+      } catch (e) { toast("读取 " + (f.name || "文件") + " 失败：" + e.message); }
+    }
+    if (!texts.length) { toast("没有可导入的文本内容"); return; }
+    const words = parseHotwordText(texts.join("\n"));
+    if (!words.length) { toast("文件中未解析到热词（支持 .txt/.md 纯文本）"); return; }
+    const r = mergeHotwords(words);
+    let msg = `已导入 ${words.length} 个词条，新增 ${r.added} 个，共 ${r.total} 个`;
+    if (r.capped) msg += `（已达上限 ${HOTWORD_MAX} 词 / ${HOTWORD_MAX_CHARS} 字）`;
+    toast(msg + "，下次开始识别生效");
+  }
+  $("importHotwordsBtn").onclick = () => {
+    if (IOS) {
+      // iOS 走原生多选桥，绕开 WKWebView <input type=file> 不稳定问题
+      NingmengStorage.pickFiles().then(async r => {
+        if (!r || r.cancelled) return;
+        const files = r.files || [];
+        if (!files.length) { toast("未选取到文件"); return; }
+        await importHotwordFiles(files);
+      }).catch(e => toast("选取文件失败：" + (e.message || e)));
+    } else {
+      $("importHotwordsInput").click();
+    }
+  };
+  $("importHotwordsInput").onchange = async e => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (files.length) await importHotwordFiles(files);
+  };
   loadRecogPrefs();
 
   $("settingsBtn").onclick = () => { $("settingsMask").hidden = false; renderModelList(); };
