@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>柠檬转译 · iOS 27 液态玻璃 UI 预览</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* 仅预览页使用：模拟 iPhone 15 Pro Max 430×932 视口 + 状态快捷条 */
+  html, body { min-height: 100%; }
+  .preview-bar {
+    position: sticky; top: 0; z-index: 60;
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 10px 14px; background: rgba(20,22,30,.9); color: #eee;
+    -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+    border-bottom: 1px solid rgba(255,255,255,.12); font: 12px/1.4 -apple-system, sans-serif;
+  }
+  .preview-bar b { color: #FFD60A; margin-right: 4px; }
+  .preview-bar button {
+    font: inherit; font-size: 12px; padding: 5px 10px; border-radius: 8px;
+    border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: #eee; cursor: pointer;
+  }
+  .preview-bar button:hover { border-color: #0A84FF; }
+  .preview-bar .tag { color: #8E8E93; margin-left: auto; }
+  .phone {
+    width: 430px; max-width: 100%; margin: 0 auto; min-height: 932px;
+    border-left: 1px solid rgba(255,255,255,.08); border-right: 1px solid rgba(255,255,255,.08);
+  }
+  #app { padding-top: 0; }
+</style>
+</head>
+<body>
+<div class="preview-bar">
+  <b>UI 预览</b>
+  <button data-state="idle">就绪</button>
+  <button data-state="recording">录音中</button>
+  <button data-state="paused">暂停</button>
+  <button data-state="stopped">停止后</button>
+  <button id="pvRestart">重新录制确认</button>
+  <button id="pvBt">蓝牙检测提示</button>
+  <button id="pvTheme">切浅色 / 深色</button>
+  <span class="tag">iOS 27 液态玻璃 · 430×932</span>
+</div>
+<div class="phone">
+<div id="app">
+  <header class="topbar">
+    <div class="top-row">
+      <div class="brand">
+        <h1 class="brand-name">柠檬转译</h1>
+        <span class="brand-sub">离线语音转写 · 本机运行</span>
+      </div>
+      <div class="top-actions">
+        <button id="themeBtn" class="icon-btn" title="切换皮肤" aria-label="切换皮肤">
+          <svg id="themeIcon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></svg>
+        </button>
+        <button id="settingsBtn" class="icon-btn" title="设置" aria-label="设置">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div class="mic-bar" id="micBar">
+      <div class="mic-switch" role="group" aria-label="麦克风输入源">
+        <button id="micLocalBtn" class="mic-opt active" aria-pressed="true">
+          <span class="mic-dot"></span>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"></path></svg>
+          <span>本机麦克风</span>
+        </button>
+        <button id="micBtBtn" class="mic-opt" aria-pressed="false" style="position:relative">
+          <span class="mic-bt-detect" id="btDetectDot" hidden></span>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5l11 11a2 2 0 0 1-2.83 2.83L7.5 11.5"></path><path d="M3 10l4-4 3 3-4 4z"></path><path d="M14 3l4 4"></path><path d="M11 3l7 7"></path></svg>
+          <span>蓝牙耳机</span>
+        </button>
+      </div>
+      <span class="mic-spec" id="micSpec">48kHz 无损</span>
+    </div>
+  </header>
+
+  <nav class="cards" id="tabCards" aria-label="功能切换">
+    <button class="card active" data-tab="live">
+      <span class="card-ico"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"></path></svg></span>
+      <span class="card-text"><span class="card-title">实时转译</span><span class="card-desc">随说随看</span></span>
+    </button>
+    <button class="card" data-tab="file">
+      <span class="card-ico"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6M12 18v-6M9 15l3-3 3 3"></path></svg></span>
+      <span class="card-text"><span class="card-title">音频转写</span><span class="card-desc">整段成文</span></span>
+    </button>
+    <button class="card" data-tab="notes">
+      <span class="card-ico"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path><path d="M8 7h8M8 11h6"></path></svg></span>
+      <span class="card-text"><span class="card-title">时间戳记事</span><span class="card-desc">边说边记</span></span>
+    </button>
+  </nav>
+
+  <main class="panels">
+    <section class="panel active" id="panel-live">
+      <div class="live-stage">
+        <div class="live-statusbar">
+          <span id="liveStatus" class="status">引擎就绪 · 原生 48kHz/24-bit 无损录音</span>
+          <span id="liveTimer" class="live-timer" hidden>00:00</span>
+        </div>
+        <div id="liveLid" class="lid" hidden></div>
+        <div class="live-toolbar">
+          <button id="liveRecBtn" class="rec-pill" aria-label="开始录音" aria-pressed="false">
+            <span id="liveRecIcon" class="rec-dot"></span>
+            <span id="liveRecText">开始录音</span>
+          </button>
+          <button id="liveStopBtn" class="btn stop-pill" hidden aria-label="停止录音">停止</button>
+          <button id="livePlayBtn" class="btn icon-play" hidden title="播放 / 停止播放" aria-label="播放录音">
+            <svg id="livePlayIcon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"></path></svg>
+          </button>
+          <button id="liveClearBtn" class="btn" disabled>清空</button>
+          <button id="liveSaveAudioBtn" class="btn primary" hidden>保存录音</button>
+        </div>
+        <div class="wave" id="liveWave" hidden aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
+      </div>
+      <div id="liveOut" class="out live-out" contenteditable="true" spellcheck="false"><span class="empty">点击「开始录音」开始说话，识别结果会实时出现在这里；同时以原始高保真音质留存录音，可当录音机使用。全程本机离线完成。</span></div>
+      <div class="hint">「开始 / 暂停」可随时中断并接着录；「停止」结束本条，再点「开始」可选择保存上一条或直接清空。录音按开始时间以 48kHz / 24-bit WAV 无损归档。</div>
+    </section>
+
+    <section class="panel" id="panel-file">
+      <label class="dropzone" id="fileDrop">
+        <span class="dz-ico"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"></path><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path></svg></span>
+        <span class="dz-title">选择音频 / 视频文件</span>
+        <span class="dz-sub">mp3 · wav · m4a · aac · flac · ogg · mp4，或拖拽到此处</span>
+      </label>
+    </section>
+
+    <section class="panel" id="panel-notes">
+      <div class="toolbar notes-toolbar">
+        <button class="btn primary rec-btn">开始识别</button>
+        <button class="btn">清空</button>
+      </div>
+      <label class="field-label">识别文字框（可自由编辑，供下方按钮使用）</label>
+      <textarea class="out textarea" placeholder="实时识别的文字会进入这里，也可以自己输入或编辑…"></textarea>
+    </section>
+  </main>
+</div>
+</div>
+
+<div id="btMask" class="mask" hidden>
+  <div class="sheet confirm-sheet">
+    <div class="sheet-head"><h2>检测到蓝牙耳机</h2><button id="closeBtMask" class="icon-btn plain" aria-label="关闭">✕</button></div>
+    <div class="sheet-body">
+      <div class="set-sub">已连接蓝牙耳机「AirPods Pro」，是否切换为耳机模式进行识别与录制？<br><br>耳机模式使用耳机麦克风，受蓝牙协议限制为 16kHz 有损；本机麦克风为 48kHz / 24-bit 无损。戴着耳机但想保留无损音质时，可保持本机麦克风，声音仍从耳机播放。</div>
+      <div class="row-btns">
+        <button id="btSwitchYes" class="btn primary">切换耳机模式（16kHz）</button>
+        <button id="btSwitchNo" class="btn">保持本机麦克风（48kHz 无损）</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="restartMask" class="mask" hidden>
+  <div class="sheet confirm-sheet">
+    <div class="sheet-head"><h2>开始新录音</h2><button id="closeRestart" class="icon-btn plain" aria-label="关闭">✕</button></div>
+    <div class="sheet-body">
+      <div class="set-sub">上一条录音尚未保存，开始新录音前如何处理？</div>
+      <div class="row-btns">
+        <button id="restartSave" class="btn primary">保存上一条内容和音频，再开始</button>
+        <button id="restartDiscard" class="btn">清空上一条，直接开始新录音</button>
+        <button id="restartCancel" class="btn">取消</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const SUN='<circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>';
+  const MOON='<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
+  function applyTheme(t){document.documentElement.setAttribute('data-theme',t);$('themeIcon').innerHTML=t==='dark'?SUN:MOON;}
+  applyTheme('dark');
+  $('themeBtn').onclick=$('pvTheme').onclick=()=>applyTheme(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark');
+  document.querySelectorAll('#tabCards .card').forEach(c=>c.onclick=()=>{
+    document.querySelectorAll('#tabCards .card').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
+    c.classList.add('active');$('panel-'+c.dataset.tab).classList.add('active');
+  });
+  let toastTimer;function toast(m){const e=$('toast');e.textContent=m;e.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.hidden=true,2200);}
+  const pad2=n=>String(n).padStart(2,'0');
+  const fmt=ms=>{const s=Math.floor(ms/1000),m=Math.floor(s/60),h=Math.floor(m/60);return (h?pad2(h)+':':'')+pad2(m%60)+':'+pad2(s%60);};
+  let state='idle',acc=0,seg=0,handle=null,playing=false,btMicOn=false,btAvailable=false;
+  const elapsed=()=>acc+(seg?Date.now()-seg:0);
+  const sample='今天上午把离线的语音转译方案过了一遍，实测本机录音的音质和识别速度都很稳定，戴耳机的时候也可以直接当录音机使用。';
+  function render(){ $('liveTimer').textContent=fmt(elapsed()); }
+  function startTimer(){if(seg)return;seg=Date.now();clearInterval(handle);handle=setInterval(render,250);render();}
+  function pauseTimer(){if(seg){acc+=Date.now()-seg;seg=0;}clearInterval(handle);render();}
+  function resetTimer(){acc=0;seg=0;clearInterval(handle);$('liveTimer').textContent='00:00';}
+  function setText(t){const o=$('liveOut');o.innerHTML='';o.textContent=t;o.scrollTop=o.scrollHeight;}
+  function renderMic(){
+    $('micLocalBtn').classList.toggle('active',!btMicOn);$('micLocalBtn').setAttribute('aria-pressed',btMicOn?'false':'true');
+    $('micBtBtn').classList.toggle('active',btMicOn);$('micBtBtn').setAttribute('aria-pressed',btMicOn?'true':'false');
+    $('micSpec').textContent=btMicOn?'16kHz 耳机':'48kHz 无损';
+    $('btDetectDot').hidden=!btAvailable;
+  }
+  function setMic(on){btMicOn=on;renderMic();toast(on?'已切换蓝牙耳机麦克风（HFP 16kHz 有损）':'已切换本机麦克风（48kHz/24-bit 无损）');}
+  $('micLocalBtn').onclick=()=>setMic(false);
+  $('micBtBtn').onclick=()=>setMic(true);
+  $('pvBt').onclick=()=>{btAvailable=true;renderMic();$('btMask').hidden=false;};
+  $('closeBtMask').onclick=()=>$('btMask').hidden=true;
+  $('btSwitchYes').onclick=()=>{$('btMask').hidden=true;setMic(true);};
+  $('btSwitchNo').onclick=()=>{$('btMask').hidden=true;setMic(false);toast('已保持本机麦克风，声音仍可从耳机播放');};
+  function setUI(s,keepStatus){
+    state=s;const b=$('liveRecBtn'),tx=$('liveRecText');
+    b.classList.toggle('recording',s==='recording');b.classList.toggle('paused',s==='paused');
+    b.setAttribute('aria-pressed',s==='recording'?'true':'false');
+    tx.textContent=s==='recording'?'暂停':s==='paused'?'继续':'开始录音';
+    $('liveStopBtn').hidden=!(s==='recording'||s==='paused');
+    $('liveWave').hidden=s!=='recording';
+    const has=s==='stopped';
+    $('livePlayBtn').hidden=!has;$('liveSaveAudioBtn').hidden=!has;
+    $('liveClearBtn').disabled=s==='recording'||s==='paused';
+    $('liveTimer').hidden=s==='idle';$('liveTimer').classList.toggle('paused',s==='paused');
+    if(!keepStatus){
+      $('liveStatus').textContent=s==='recording'?'正在实时识别与高保真录音…':s==='paused'?'已暂停 · 点击「继续」接着录':'引擎就绪 · 原生 48kHz/24-bit 无损录音';
+    }
+  }
+  function goto(s){
+    if(s==='idle'){resetTimer();$('liveLid').hidden=true;$('liveOut').innerHTML='<span class="empty">点击「开始录音」开始说话，识别结果会实时出现在这里；同时以原始高保真音质留存录音，可当录音机使用。全程本机离线完成。</span>';setUI('idle');return;}
+    if(s==='recording'){resetTimer();setText(sample);startTimer();setUI('recording');return;}
+    if(s==='paused'){acc=65000;seg=0;pauseTimer();setText(sample);setUI('paused');return;}
+    if(s==='stopped'){acc=98000;seg=0;pauseTimer();setText(sample+' 这段话会连同 48kHz/24-bit 原始音频一起归档。');setUI('stopped');$('liveStatus').textContent='已停止 · 录制 01:38，可播放、保存或开始新一条';return;}
+  }
+  $('pvRestart').onclick=()=>{goto('stopped');$('restartMask').hidden=false;};
+  document.querySelectorAll('.preview-bar button[data-state]').forEach(b=>b.onclick=()=>goto(b.dataset.state));
+  $('liveRecBtn').onclick=()=>{
+    if(state==='recording'){pauseTimer();setUI('paused');$('liveStatus').textContent='已暂停 · 点击「继续」接着录';return;}
+    if(state==='paused'){startTimer();setUI('recording');$('liveStatus').textContent='正在实时识别与高保真录音…';return;}
+    if(state==='stopped'){$('restartMask').hidden=false;return;}
+    goto('recording');
+  };
+  $('liveStopBtn').onclick=()=>{pauseTimer();setUI('stopped');$('liveStatus').textContent='已停止 · 录制 '+fmt(elapsed())+'，可播放、保存或开始新一条';};
+  $('liveClearBtn').onclick=()=>{$('liveOut').innerHTML='<span class="empty">点击「开始录音」开始说话，识别结果会实时出现在这里；同时以原始高保真音质留存录音，可当录音机使用。全程本机离线完成。</span>';};
+  $('livePlayBtn').onclick=()=>{
+    playing=!playing;
+    $('livePlayIcon').innerHTML=playing?'<rect x="6" y="5" width="4" height="14"></rect><rect x="14" y="5" width="4" height="14"></rect>':'<path d="M8 5v14l11-7z"></path>';
+    $('liveStatus').textContent=playing?'正在播放原始录音（48kHz / 扬声器）…':'播放结束';
+  };
+  $('liveSaveAudioBtn').onclick=()=>toast('已保存：录音/2027-01-01/164438.wav（48000Hz/24-bit 无损）及同名 .md');
+  ['closeRestart','restartCancel'].forEach(id=>$(id).onclick=()=>$('restartMask').hidden=true);
+  $('restartSave').onclick=()=>{$('restartMask').hidden=true;toast('已保存上一条录音与文字');goto('recording');};
+  $('restartDiscard').onclick=()=>{$('restartMask').hidden=true;goto('recording');};
+  renderMic();goto('idle');
+})();
+</script>
+</body>
+</html>

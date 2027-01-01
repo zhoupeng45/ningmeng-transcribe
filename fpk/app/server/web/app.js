@@ -119,13 +119,34 @@
     return { code: "ok", short: "可用（HTTPS 安全上下文）", detail: "" };
   }
 
-  /* ---------------- 录音器 ----------------
+  /* ---------------- 原生推送的 16kHz Int16 base64 → Float32 ---------------- */
+  function decode16Base64(b64) {
+    const bin = atob(b64);
+    const n = bin.length >> 1;
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      let v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8);
+      if (v & 0x8000) v -= 0x10000;
+      out[i] = v / 32768;
+    }
+    return out;
+  }
+
+  /* ---------------- 录音器（飞牛 / 浏览器 WebRTC 路） ----------------
    * 识别轨：线性插值重采样到 16kHz mono Float32 送 tinyASR
-   * 存档轨（仅 iOS）：完整保留硬件原始采样率（48kHz）mono Float32，
-   *   用于保存 48kHz/24-bit 无损 WAV；两路同源、天然同步。
+   * 存档轨：16kHz/16-bit WAV（iOS 走原生 HiFiRecorder，不经此类）
    */
   class Recorder {
     constructor(onChunk) { this.onChunk = onChunk; this.chunks = []; this.hiChunks = []; this.hiRate = 16000; this.recording = false; this.startedAt = null; }
+    get hasAudio() { return this.chunks.length > 0; }
+    pause() {
+      // 保留 stream/ctx，仅停止喂数据，恢复时无缝接着录
+      this.recording = false;
+    }
+    resume() {
+      if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
+      this.recording = true;
+    }
     async start() {
       const d = micDiag();
       if (d.code !== "ok") throw new Error(d.short);
@@ -314,101 +335,290 @@
   }
 
   /* ---------------- 功能一：实时转译 ---------------- */
-  const LIVE_EMPTY = "点击上方录音按钮开始说话，识别结果会实时出现在这里。全程本机离线完成。";
-  let liveWarned = false;
+  const LIVE_EMPTY = "点击「开始录音」开始说话，识别结果会实时出现在这里；同时以原始高保真音质留存录音，可当录音机使用。全程本机离线完成。";
+  const IOS = !!NingmengStorage.isIOS;
+  let liveChunkCount = 0, liveWarned = false, lidRing = [];
 
-  function setLiveRecUI(on) {
-    $("liveRecBtn").classList.toggle("recording", on);
-    $("liveRecBtn").setAttribute("aria-pressed", on ? "true" : "false");
-    $("liveRecWrap").classList.toggle("recording", on);
-    $("liveRecLabel").textContent = on ? "录音中 — 点击停止" : "开始录音";
-    $("liveWave").hidden = !on;
-    $("liveSaveAudioBtn").hidden = on || !(liveRec && liveRec.chunks.length);
-    $("livePlayBtn").hidden = on || !(liveRec && liveRec.chunks.length);
-  }
-
-  $("liveRecBtn").onclick = async () => {
-    if (activeRec === "live") {
-      liveRec.stop(); engine.stopStream(); activeRec = null;
-      setLiveRecUI(false);
-      $("liveStatus").textContent = "录音已停止";
-      const pcm = liveRec.allPcm();
-      if (pcm.length > 16000 && engine._lid) engine.detectLanguage("live", pcm);
-      return;
+  // iOS 原生推流入口：HiFiRecorder 每约 0.1 秒推来 16kHz Int16 base64
+  window.NM = {
+    onAudio(b64) {
+      if (activeRec !== "live" && activeRec !== "notes") return;
+      const pcm = decode16Base64(b64);
+      if (activeRec === "notes") { engine.pushAudio(pcm); return; }
+      if (liveState !== "recording" || !liveRec) return;
+      liveChunkCount++;
+      lidRing.push(pcm);
+      if (lidRing.length > 30) lidRing.shift();
+      engine.pushAudio(pcm);
+      if (liveChunkCount % 30 === 0 && engine._lid) {
+        const n = lidRing.reduce((s, c) => s + c.length, 0);
+        const buf = new Float32Array(n);
+        let off = 0;
+        for (const c of lidRing) { buf.set(c, off); off += c.length; }
+        engine.detectLanguage("live", buf);
+      }
+      checkLiveWarn();
     }
-    if (activeRec) { toast("请先停止当前识别"); return; }
-    try {
-      $("liveOut").innerHTML = ""; liveText = "";
-      $("liveLid").hidden = true;
-      liveWarned = false;
-      await engine.startStream(liveModel, "");
-      liveRec = new Recorder((chunk, chunks) => {
-        engine.pushAudio(chunk);
-        // 每约 3 秒做一次语种识别
-        if (chunks.length === 6) engine.detectLanguage("live", liveRec.allPcm());
-        // 提醒分段保存（iOS 原始 48kHz 留档占内存更大，提前到 20 分钟）
-        const warnMin = NingmengStorage.isIOS ? 20 : 45;
-        if (!liveWarned && chunks.length * 8000 >= warnMin * 60 * 16000) {
-          liveWarned = true;
-          toast(`已录制约 ${warnMin} 分钟，建议停止并保存，避免内存占用过大`);
-        }
-      });
-      await liveRec.start();
-      activeRec = "live";
-      setLiveRecUI(true);
-      $("liveStatus").textContent = "正在实时识别…";
-    } catch (e) { toast("无法开始录音：" + e.message); }
   };
 
-  $("liveClearBtn").onclick = () => {
+  function checkLiveWarn() {
+    const warnMin = IOS ? 20 : 45;
+    if (!liveWarned && elapsedMs() >= warnMin * 60 * 1000) {
+      liveWarned = true;
+      toast(`已录制约 ${warnMin} 分钟，建议停止并保存，避免占用过多空间`);
+    }
+  }
+
+  /* 原生录音器（iOS）：接口与 WebRTC Recorder 对齐 */
+  class NativeRecorder {
+    constructor() { this.hasAudio = false; this.duration = 0; this.sampleRate = 48000; this.started = false; }
+    async start() {
+      const r = await NingmengStorage.recStart();
+      if (!r) throw new Error("原生录音启动失败");
+      this.sampleRate = r.sampleRate || 48000;
+      this.started = true; this.hasAudio = false;
+      return r;
+    }
+    async pause() { await NingmengStorage.recPause(); }
+    async resume() { await NingmengStorage.recResume(); }
+    async stop() {
+      const r = await NingmengStorage.recStop();
+      this.hasAudio = !!(r && r.hasAudio);
+      this.duration = (r && r.duration) || 0;
+      this.sampleRate = (r && r.sampleRate) || this.sampleRate;
+      this.started = false;
+      return r;
+    }
+    async discard() { await NingmengStorage.recDiscard(); this.hasAudio = false; this.started = false; }
+  }
+
+  let liveState = "idle"; // idle | recording | paused | stopped
+  let timerAcc = 0, timerSeg = 0, timerHandle = null;
+  const fmtTime = ms => {
+    const s = Math.floor(ms / 1000), m = Math.floor(s / 60), h = Math.floor(m / 60);
+    return (h ? pad2(h) + ":" : "") + pad2(m % 60) + ":" + pad2(s % 60);
+  };
+  const elapsedMs = () => timerAcc + (timerSeg ? Date.now() - timerSeg : 0);
+  function timerRender() { $("liveTimer").textContent = fmtTime(elapsedMs()); }
+  function timerStart() {
+    if (timerSeg) return;
+    timerSeg = Date.now();
+    clearInterval(timerHandle);
+    timerHandle = setInterval(timerRender, 250);
+    timerRender();
+  }
+  function timerPause() {
+    if (timerSeg) { timerAcc += Date.now() - timerSeg; timerSeg = 0; }
+    clearInterval(timerHandle);
+    timerRender();
+  }
+  function timerReset() {
+    timerAcc = 0; timerSeg = 0;
+    clearInterval(timerHandle);
+    $("liveTimer").textContent = "00:00";
+  }
+
+  function setLiveUI(state) {
+    liveState = state;
+    const btn = $("liveRecBtn"), txt = $("liveRecText");
+    btn.classList.toggle("recording", state === "recording");
+    btn.classList.toggle("paused", state === "paused");
+    btn.setAttribute("aria-pressed", state === "recording" ? "true" : "false");
+    txt.textContent = state === "recording" ? "暂停" : state === "paused" ? "继续" : "开始录音";
+    btn.setAttribute("aria-label", txt.textContent);
+    $("liveStopBtn").hidden = !(state === "recording" || state === "paused");
+    $("liveWave").hidden = state !== "recording";
+    const hasAudio = state === "stopped" && liveRec && liveRec.hasAudio;
+    $("livePlayBtn").hidden = !hasAudio;
+    $("liveSaveAudioBtn").hidden = !hasAudio;
+    $("liveClearBtn").disabled = state === "recording" || state === "paused" || (!liveText && !hasAudio);
+    $("liveTimer").hidden = state === "idle";
+    $("liveTimer").classList.toggle("paused", state === "paused");
+  }
+
+  function feedLiveChunk(pcm, chunks) {
+    engine.pushAudio(pcm);
+    if (IOS) return;
+    liveChunkCount++;
+    if (chunks.length === 30 && engine._lid) engine.detectLanguage("live", liveRec.allPcm());
+    checkLiveWarn();
+  }
+
+  async function startNewSession() {
+    if (activeRec) { toast("请先停止当前识别"); return; }
+    if (liveRec && liveRec.started) { try { await liveRec.discard(); } catch (_) {} }
+    $("liveOut").innerHTML = ""; liveText = "";
+    $("liveLid").hidden = true;
+    liveChunkCount = 0; liveWarned = false; lidRing = [];
+    stopPlayback();
+    await engine.startStream(liveModel, "");
+    liveRec = IOS ? new NativeRecorder() : new Recorder(feedLiveChunk);
+    await liveRec.start();
+    activeRec = "live";
+    timerReset(); timerStart();
+    setLiveUI("recording");
+    $("liveStatus").textContent = "正在实时识别与高保真录音…";
+  }
+
+  async function pauseSession() {
+    if (!liveRec) return;
+    try { await liveRec.pause(); } catch (e) { toast("暂停失败：" + e.message); return; }
+    timerPause();
+    setLiveUI("paused");
+    $("liveStatus").textContent = "已暂停 · 点击「继续」接着录";
+  }
+
+  async function resumeSession() {
+    if (!liveRec) return;
+    try { await liveRec.resume(); } catch (e) { toast("继续失败：" + e.message); return; }
+    timerStart();
+    setLiveUI("recording");
+    $("liveStatus").textContent = "正在实时识别与高保真录音…";
+  }
+
+  async function stopSession() {
+    if (!liveRec) return;
+    try { await liveRec.stop(); } catch (e) { toast("停止录音失败：" + e.message); }
+    engine.stopStream();
+    activeRec = null;
+    timerPause();
+    setLiveUI("stopped");
+    const dur = IOS ? (liveRec.duration || elapsedMs() / 1000) : elapsedMs() / 1000;
+    $("liveStatus").textContent = `已停止 · 录制 ${fmtTime(dur * 1000)}，可播放、保存或开始新一条`;
+    if (!IOS && liveRec.hasAudio && engine._lid) {
+      try { engine.detectLanguage("live", liveRec.allPcm()); } catch (_) {}
+    }
+  }
+
+  function clearLiveText() {
     liveText = "";
     $("liveOut").innerHTML = `<span class="empty">${LIVE_EMPTY}</span>`;
     $("liveLid").hidden = true;
-  };
+    setLiveUI(liveState);
+  }
 
-  // 保存录音 → <存储位置>/录音/YYYY-MM-DD/HHMMSS.wav，文件名为「开始录音时间」，重复保存即覆盖（幂等）
-  // iOS：48kHz/24-bit 无损 WAV（硬件原始采样率，无降噪）；其它平台：16kHz/16-bit WAV
-  // 文字框非空时同时写一份同名 .md
-  $("liveSaveAudioBtn").onclick = async () => {
-    if (!liveRec) { toast("还没有可保存的录音"); return; }
-    const pcm = liveRec.allPcm();
-    const dur = pcm.length / 16000;
-    if (!pcm.length || dur < 0.8) { toast("录音太短（不足 1 秒），未保存"); return; }
-    const st = pcmStats(pcm);
-    if (st.peak < 0.006 || st.rms < 0.0015) { toast("未检测到有效声音，未保存"); return; }
-    const d = liveRec.startedAt || new Date();
-    const dateStr = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-    const hhmmss = `${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
-    const hms = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
-    const wavRel = `录音/${dateStr}/${hhmmss}.wav`;
-    const mdRel = `录音/${dateStr}/${hhmmss}.md`;
-    const text = ($("liveOut").innerText || "").trim();
-    const hifi = !!NingmengStorage.isIOS && liveRec.hiChunks.length > 0;
-    const wavBuf = hifi ? encodeWav24(liveRec.allHi(), liveRec.hiRate) : encodeWav(pcm);
-    const spec = hifi ? `${Math.round(liveRec.hiRate / 100) / 10}kHz/24-bit 无损` : "16kHz/16-bit";
-    const btn = $("liveSaveAudioBtn");
-    btn.disabled = true;
-    try {
-      await NingmengStorage.saveAudio(wavRel, wavBuf);
-      if (text) {
-        await NingmengStorage.saveAudioNote(mdRel, `# ${dateStr} ${hms}\n\n${text}`);
-        toast(`已保存：${wavRel}（${spec}）及同名 .md`);
-      } else {
-        toast(`已保存：${wavRel}（${spec}）`);
-      }
-    } catch (e) {
-      toast("保存录音失败：" + e.message);
-    } finally { btn.disabled = false; }
-  };
+  // 保存录音 → <存储位置>/录音/YYYY-MM-DD/HHMMSS.wav（按开始时间命名，重复即覆盖）
+  // iOS：原生 48kHz/24-bit 无损 WAV；其它平台：16kHz/16-bit WAV；文字非空时存同名 .md
+  async function saveLiveAudioAndNote() {
+    if (!liveRec || !liveRec.hasAudio) { toast("还没有可保存的录音"); return false; }
+    if (IOS) {
+      const dur = liveRec.duration || elapsedMs() / 1000;
+      if (dur < 0.8) { toast("录音太短（不足 1 秒），未保存"); return false; }
+      const btn = $("liveSaveAudioBtn");
+      btn.disabled = true;
+      try {
+        const r = await NingmengStorage.recSave();
+        const text = ($("liveOut").innerText || "").trim();
+        if (text) {
+          const mdRel = r.rel.replace(/\.wav$/i, ".md");
+          const d = new Date();
+          const dateStr = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+          const hms = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+          await NingmengStorage.saveAudioNote(mdRel, `# ${dateStr} ${hms}\n\n${text}`);
+          toast(`已保存：${r.rel}（${r.spec}）及同名 .md`);
+        } else toast(`已保存：${r.rel}（${r.spec}）`);
+        return true;
+      } catch (e) { toast("保存录音失败：" + e.message); return false; }
+      finally { btn.disabled = false; }
+    } else {
+      const pcm = liveRec.allPcm();
+      const dur = pcm.length / 16000;
+      if (!pcm.length || dur < 0.8) { toast("录音太短（不足 1 秒），未保存"); return false; }
+      const st = pcmStats(pcm);
+      if (st.peak < 0.001 || st.rms < 0.0002) { toast("未检测到有效声音，未保存"); return false; }
+      const d = liveRec.startedAt || new Date();
+      const dateStr = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+      const hhmmss = `${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
+      const hms = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+      const wavRel = `录音/${dateStr}/${hhmmss}.wav`;
+      const mdRel = `录音/${dateStr}/${hhmmss}.md`;
+      const text = ($("liveOut").innerText || "").trim();
+      const btn = $("liveSaveAudioBtn");
+      btn.disabled = true;
+      try {
+        await NingmengStorage.saveAudio(wavRel, encodeWav(pcm));
+        if (text) {
+          await NingmengStorage.saveAudioNote(mdRel, `# ${dateStr} ${hms}\n\n${text}`);
+          toast(`已保存：${wavRel}（16kHz/16-bit）及同名 .md`);
+        } else toast(`已保存：${wavRel}（16kHz/16-bit）`);
+        return true;
+      } catch (e) { toast("保存录音失败：" + e.message); return false; }
+      finally { btn.disabled = false; }
+    }
+  }
 
-  $("livePlayBtn").onclick = () => {
-    if (!liveRec || !liveRec.chunks.length) return;
-    const pcm = liveRec.allPcm();
-    const AC = window.AudioContext || window.webkitAudioContext;
-    const ctx = new AC();
-    const buf = ctx.createBuffer(1, pcm.length, 16000);
-    buf.getChannelData(0).set(pcm);
-    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.start();
+  let playing = false, playTimer = null, webPlayCtx = null, webPlaySrc = null;
+  function stopPlayback() {
+    if (!playing) return;
+    playing = false;
+    clearTimeout(playTimer);
+    $("livePlayIcon").innerHTML = '<path d="M8 5v14l11-7z"></path>';
+    if (IOS) NingmengStorage.recStopPlay().catch(() => {});
+    else { try { webPlaySrc && webPlaySrc.stop(); } catch (_) {} try { webPlayCtx && webPlayCtx.close(); } catch (_) {} webPlayCtx = null; }
+    $("liveStatus").textContent = "已停止 · 可播放、保存录音或开始新一条";
+  }
+  async function togglePlayback() {
+    if (playing) { stopPlayback(); return; }
+    if (!liveRec || !liveRec.hasAudio) { toast("没有可播放的录音"); return; }
+    playing = true;
+    $("livePlayIcon").innerHTML = '<rect x="6" y="5" width="4" height="14"></rect><rect x="14" y="5" width="4" height="14"></rect>';
+    $("liveStatus").textContent = "正在播放原始录音…";
+    if (IOS) {
+      try {
+        const r = await NingmengStorage.recPlay();
+        playTimer = setTimeout(() => {
+          playing = false;
+          $("livePlayIcon").innerHTML = '<path d="M8 5v14l11-7z"></path>';
+          $("liveStatus").textContent = "播放结束";
+        }, Math.ceil((r.duration || liveRec.duration || 0) * 1000) + 200);
+      } catch (e) { stopPlayback(); toast("播放失败：" + e.message); }
+    } else {
+      const pcm = liveRec.allPcm();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      webPlayCtx = new AC();
+      const buf = webPlayCtx.createBuffer(1, pcm.length, 16000);
+      buf.getChannelData(0).set(pcm);
+      webPlaySrc = webPlayCtx.createBufferSource();
+      webPlaySrc.buffer = buf; webPlaySrc.connect(webPlayCtx.destination);
+      webPlaySrc.onended = () => {
+        playing = false;
+        $("livePlayIcon").innerHTML = '<path d="M8 5v14l11-7z"></path>';
+        $("liveStatus").textContent = "播放结束";
+      };
+      webPlaySrc.start();
+    }
+  }
+
+  // 主按钮：开始 / 暂停 / 继续
+  $("liveRecBtn").onclick = async () => {
+    if (liveState === "recording") { await pauseSession(); return; }
+    if (liveState === "paused") { await resumeSession(); return; }
+    if (liveState === "stopped" && liveRec && (liveRec.hasAudio || liveText)) {
+      $("restartText").textContent = "上一条录音尚未保存，开始新录音前如何处理？";
+      $("restartMask").hidden = false;
+      return;
+    }
+    try { await startNewSession(); }
+    catch (e) { toast("无法开始录音：" + (e.message || e)); setLiveUI("idle"); }
+  };
+  $("liveStopBtn").onclick = () => stopSession();
+  $("liveClearBtn").onclick = () => clearLiveText();
+  $("liveSaveAudioBtn").onclick = () => saveLiveAudioAndNote();
+  $("livePlayBtn").onclick = () => togglePlayback();
+
+  // 重新录制确认弹层
+  $("closeRestart").onclick = () => { $("restartMask").hidden = true; };
+  $("restartCancel").onclick = () => { $("restartMask").hidden = true; };
+  $("restartSave").onclick = async () => {
+    $("restartMask").hidden = true;
+    const ok = await saveLiveAudioAndNote();
+    if (ok === false && liveRec && liveRec.hasAudio) return;
+    try { await startNewSession(); } catch (e) { toast("无法开始录音：" + (e.message || e)); }
+  };
+  $("restartDiscard").onclick = async () => {
+    $("restartMask").hidden = true;
+    if (liveRec) { try { await liveRec.discard(); } catch (_) {} }
+    try { await startNewSession(); } catch (e) { toast("无法开始录音：" + (e.message || e)); }
   };
 
   /* ---------------- 功能二：音频转写 ---------------- */
@@ -570,7 +780,8 @@
   $("notesSaveBtn").onclick = () => saveNotesDoc();
   $("notesRecBtn").onclick = async () => {
     if (activeRec === "notes") {
-      notesRec.stop(); engine.stopStream(); activeRec = null;
+      try { await notesRec.stop(); } catch (_) {}
+      engine.stopStream(); activeRec = null;
       $("notesRecBtn").textContent = "开始识别"; $("notesRecBtn").classList.remove("recording");
       $("notesStatus").textContent = "识别已停止";
       return;
@@ -579,12 +790,12 @@
     try {
       $("notesInput").value = ""; notesText = "";
       await engine.startStream(notesModel, "");
-      notesRec = new Recorder(chunk => engine.pushAudio(chunk));
+      notesRec = IOS ? new NativeRecorder() : new Recorder(chunk => engine.pushAudio(chunk));
       await notesRec.start();
       activeRec = "notes";
       $("notesRecBtn").textContent = "停止识别"; $("notesRecBtn").classList.add("recording");
       $("notesStatus").textContent = "正在识别，文字进入下方文字框…";
-    } catch (e) { toast("无法开始识别：" + e.message); }
+    } catch (e) { toast("无法开始识别：" + (e.message || e)); }
   };
   $("notesClearBtn").onclick = () => { $("notesInput").value = ""; notesText = ""; $("notesStatus").textContent = ""; };
 
@@ -603,6 +814,70 @@
       `<option value="${m.file}">${esc(m.name)} (约 ${m.mb} MB)${m.builtin ? " · 内置" : ""}</option>`
     ).join("");
   }
+  /* ---------------- 麦克风输入源：本机 48kHz / 蓝牙耳机 16kHz ---------------- */
+  let btMicOn = false;
+  let btAvailable = false; // 原生检测到蓝牙耳机已连接
+
+  function renderMicSource() {
+    $("micLocalBtn").classList.toggle("active", !btMicOn);
+    $("micLocalBtn").setAttribute("aria-pressed", btMicOn ? "false" : "true");
+    $("micBtBtn").classList.toggle("active", btMicOn);
+    $("micBtBtn").setAttribute("aria-pressed", btMicOn ? "true" : "false");
+    $("micSpec").textContent = btMicOn ? "16kHz 耳机" : "48kHz 无损";
+    $("btDetectDot").hidden = !btAvailable;
+    if ($("btMicBtn")) $("btMicBtn").textContent =
+      "蓝牙耳机麦克风：" + (btMicOn ? "开启（16kHz 有损）" : "关闭（本机 48kHz 无损）");
+    if (NingmengStorage.isIOS) {
+      $("setMic").textContent = btMicOn
+        ? "耳机模式 · 蓝牙 HFP 16kHz（受协议限制，有损）"
+        : "本机直采 · 48kHz/24-bit 无损（measurement，无降噪/回消，扬声器播放）";
+    }
+  }
+
+  async function setMicSource(wantBt, silent) {
+    if (activeRec === "live" || activeRec === "notes") {
+      toast("请先停止当前录音再切换麦克风"); return;
+    }
+    try {
+      if (NingmengStorage.setBluetoothMic) await NingmengStorage.setBluetoothMic(!!wantBt);
+      btMicOn = !!wantBt;
+      renderMicSource();
+      if (!silent) toast(btMicOn
+        ? "已切换蓝牙耳机麦克风（HFP 16kHz 有损）"
+        : "已切换本机麦克风（48kHz/24-bit 无损）");
+    } catch (e) { toast("切换麦克风失败：" + e.message); }
+  }
+
+  $("micLocalBtn").onclick = () => setMicSource(false);
+  $("micBtBtn").onclick = () => setMicSource(true);
+  if ($("btMicBtn")) $("btMicBtn").onclick = () => setMicSource(!btMicOn);
+
+  // 蓝牙耳机自动检测提示弹层
+  let btPromptedThisConnect = false;
+  function showBtPrompt(name) {
+    if (liveState === "recording" || liveState === "paused" || activeRec === "notes") return;
+    $("btMaskText").innerHTML = name
+      ? `检测到蓝牙耳机「${esc(name)}」，是否切换为耳机模式进行识别与录制？<br><br>耳机模式使用耳机麦克风，受蓝牙协议限制为 16kHz 有损；本机麦克风为 48kHz / 24-bit 无损。戴着耳机但想保留无损音质时，可保持本机麦克风，声音仍从耳机播放。`
+      : "检测到蓝牙耳机，是否切换为耳机模式进行识别与录制？<br><br>耳机模式使用耳机麦克风，受蓝牙协议限制为 16kHz 有损；本机麦克风为 48kHz / 24-bit 无损。";
+    $("btMask").hidden = false;
+  }
+  $("closeBtMask").onclick = () => { $("btMask").hidden = true; };
+  $("btSwitchYes").onclick = async () => { $("btMask").hidden = true; await setMicSource(true); };
+  $("btSwitchNo").onclick = async () => { $("btMask").hidden = true; await setMicSource(false, true); toast("已保持本机麦克风（48kHz 无损），声音仍可从耳机播放"); };
+
+  // 原生路由变化回调（耳机戴上 / 取下时由 SceneDelegate 主动推送）
+  window.NM.onRouteChange = info => {
+    const connected = !!(info && info.bluetoothConnected);
+    btAvailable = connected;
+    if (connected && !btPromptedThisConnect) {
+      btPromptedThisConnect = true;
+      showBtPrompt(info.deviceName);
+    } else if (!connected) {
+      btPromptedThisConnect = false;
+      if (btMicOn) setMicSource(false, true); // 耳机断开自动回退本机麦
+    }
+    renderMicSource();
+  };
   $("settingsBtn").onclick = () => { $("settingsMask").hidden = false; renderModelList(); };
   $("closeSettings").onclick = () => { $("settingsMask").hidden = true; };
   $("settingsMask").onclick = e => { if (e.target === $("settingsMask")) $("settingsMask").hidden = true; };
@@ -708,10 +983,20 @@
     renderModelSelect();
     const mic = micDiag();
     if (NingmengStorage.isIOS) {
+      $("micBar").hidden = false;
+      $("btMicItem").hidden = false;
       try {
-        const ai = await NingmengStorage.current.audioInfo();
-        $("setMic").textContent = `可用 · 录音 ${Math.round((ai.sampleRate || 48000) / 100) / 10}kHz/24-bit 无损（measurement，无降噪）`;
-      } catch (_) { $("setMic").textContent = mic.short; }
+        const rt = NingmengStorage.current.audioRoute && await NingmengStorage.current.audioRoute();
+        if (rt) {
+          btAvailable = !!rt.bluetoothConnected;
+          if (typeof rt.bluetoothMic === "boolean") btMicOn = rt.bluetoothMic;
+          if (rt.bluetoothConnected && !btPromptedThisConnect) {
+            btPromptedThisConnect = true;
+            setTimeout(() => showBtPrompt(rt.deviceName), 600);
+          }
+        }
+      } catch (_) {}
+      renderMicSource();
     } else {
       $("setMic").textContent = mic.short;
     }
@@ -728,6 +1013,7 @@
       renderModelList();
       $("liveRecBtn").disabled = false;
       $("notesRecBtn").disabled = false;
+      setLiveUI("idle");
     } catch (e) {
       $("liveStatus").textContent = "引擎初始化失败：" + e.message;
       toast("引擎初始化失败：" + e.message);

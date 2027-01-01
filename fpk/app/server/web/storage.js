@@ -138,7 +138,18 @@
     // iOS：调用原生 UIDocumentPicker 选文件，返回 {name, url, size}；取消返回 {cancelled:true}
     async pickAudio() { return this._call("pickAudio"); },
     // iOS：查询 AVAudioSession 实际采样率与模式（用于显示录音规格）
-    async audioInfo() { return this._call("audioInfo"); }
+    async audioInfo() { return this._call("audioInfo"); },
+    // iOS：原生高保真录音（AVAudioEngine 直采 48kHz，绕开 WebRTC voice-processing）
+    async recStart() { return this._call("recStart"); },
+    async recPause() { return this._call("recPause"); },
+    async recResume() { return this._call("recResume"); },
+    async recStop() { return this._call("recStop"); },
+    async recDiscard() { return this._call("recDiscard"); },
+    async recSave() { return this._call("recSave"); },
+    async recPlay() { return this._call("recPlay"); },
+    async recStopPlay() { return this._call("recStopPlay"); },
+    async setBluetoothMic(enabled) { return this._call("setBluetoothMic", { enabled }); },
+    async audioRoute() { return this._call("audioRoute"); }
   };
 
   let current = isIOS ? IOSStore : LocalStore;
@@ -164,6 +175,17 @@
     saveAudio: (...a) => current.saveAudio(...a),
     saveAudioNote: (...a) => current.saveAudioNote(...a),
     getInfo: (...a) => current.getInfo(...a),
-    pickAudio: (...a) => current.pickAudio(...a)
+    pickAudio: (...a) => current.pickAudio(...a),
+    audioInfo: (...a) => current.audioInfo && current.audioInfo(...a),
+    recStart: (...a) => current.recStart && current.recStart(...a),
+    recPause: (...a) => current.recPause && current.recPause(...a),
+    recResume: (...a) => current.recResume && current.recResume(...a),
+    recStop: (...a) => current.recStop && current.recStop(...a),
+    recDiscard: (...a) => current.recDiscard && current.recDiscard(...a),
+    recSave: (...a) => current.recSave && current.recSave(...a),
+    recPlay: (...a) => current.recPlay && current.recPlay(...a),
+    recStopPlay: (...a) => current.recStopPlay && current.recStopPlay(...a),
+    setBluetoothMic: (...a) => current.setBluetoothMic && current.setBluetoothMic(...a),
+    audioRoute: (...a) => current.audioRoute && current.audioRoute(...a)
   };
 })(window);

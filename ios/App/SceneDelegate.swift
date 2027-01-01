@@ -3,13 +3,15 @@ import WebKit
 import UniformTypeIdentifiers
 import AVFoundation
 
-final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHandler, WKUIDelegate, UIDocumentPickerDelegate {
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHandler, WKUIDelegate, UIDocumentPickerDelegate, AVAudioPlayerDelegate {
 
     var window: UIWindow?
     private var webView: WKWebView?
     private var server: LocalServer?
     private var userDir: URL!
     private var modelsDir: URL!
+    private var hifi: HiFiRecorder!
+    private var audioPlayer: AVAudioPlayer?
     // 文件选择器及其回调需要强引用，否则被释放后网页 <input type=file> 会一直挂起
     private var filePicker: UIDocumentPickerViewController?
     private var filePickerCompletion: (([URL]?) -> Void)?
@@ -21,17 +23,32 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
                options connectionOptions: UIScene.ConnectionOptions) {
         guard let winScene = scene as? UIWindowScene else { return }
 
-        // 高保真录音链路：App 级音频会话设为 measurement（最小化系统 DSP，关闭降噪/回声消除）
-        // 并请求硬件最高采样率 48kHz。WKWebView 的 getUserMedia 与此共享同一会话，
-        // 因此实时识别与存档录音拿到的是同一份 48kHz 原始信号（iOS 同一时刻仅支持一路输入）。
-        setupAudioSession()
-
         // App 自建文件目录：Documents/柠檬转译/，模型也放这里统一管理
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         userDir = docs.appendingPathComponent("柠檬转译", isDirectory: true)
         modelsDir = userDir.appendingPathComponent("models", isDirectory: true)
         try? FileManager.default.createDirectory(at: userDir, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: modelsDir, withIntermediateDirectories: true)
+
+        // 原生高保真录音器：单路采集 48kHz 原始 PCM，降采样 16kHz 推给 WebView 识别
+        let tmp = docs.appendingPathComponent("nm_tmp", isDirectory: true)
+        hifi = HiFiRecorder(tempDir: tmp)
+        hifi.onPcm16 = { [weak self] b64 in
+            let js = "window.NM && window.NM.onAudio && window.NM.onAudio('\(b64)');"
+            DispatchQueue.main.async { self?.webView?.evaluateJavaScript(js, completionHandler: nil) }
+        }
+        // 蓝牙耳机戴上/取下时原生主动通知前端，弹出是否切换耳机模式
+        hifi.onRouteChange = { [weak self] info in
+            guard let self = self,
+                  let json = try? JSONSerialization.data(withJSONObject: info, options: []),
+                  let s = String(data: json, encoding: .utf8) else { return }
+            let js = "window.NM && window.NM.onRouteChange && window.NM.onRouteChange(\(s));"
+            DispatchQueue.main.async { self.webView?.evaluateJavaScript(js, completionHandler: nil) }
+        }
+        // 仅设置类别以启用路由通知，不 setActive(true)，避免启动即占用麦克风/状态栏
+        try? AVAudioSession.sharedInstance().setCategory(
+            .playAndRecord, mode: .measurement,
+            options: [.defaultToSpeaker, .allowBluetoothA2DP])
 
         // 打包在 App Bundle 的 web 资源
         let bundleWeb = Bundle.main.bundleURL.appendingPathComponent("web", isDirectory: true)
@@ -70,29 +87,6 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
         win.makeKeyAndVisible()
         window = win
     }
-
-    private func setupAudioSession() {
-        let s = AVAudioSession.sharedInstance()
-        do {
-            try s.setCategory(.playAndRecord, mode: .measurement,
-                              options: [.defaultToSpeaker, .allowBluetoothHFP])
-            try s.setPreferredSampleRate(48000)
-            try s.setPreferredIOBufferDuration(0.005)
-            try s.setActive(true)
-        } catch {
-            // 某些机型/蓝牙路由下 measurement 组合可能不被接受，逐个降级重试
-            try? s.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker])
-            try? s.setPreferredSampleRate(48000)
-            try? s.setActive(true)
-        }
-        // 供前端诊断显示实际生效的采样率
-        let rate = Int(s.sampleRate)
-        let mode = s.mode.rawValue
-        audioSessionInfo = ["sampleRate": rate, "mode": mode]
-        print("[柠檬转译] 音频会话: \(rate) Hz, mode=\(mode)")
-    }
-
-    private var audioSessionInfo: [String: Any] = [:]
 
     // MARK: - WKUIDelegate：让 <input type="file"> 能从「文件」App 选取音频/视频
     func webView(_ webView: WKWebView,
@@ -231,8 +225,91 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
             respond(true, ["baseDir": "文件/柠檬转译", "kind": "ios"])
 
         case "audioInfo":
-            let s = AVAudioSession.sharedInstance()
-            respond(true, ["sampleRate": Int(s.sampleRate), "mode": s.mode.rawValue])
+            respond(true, hifi.audioSessionInfo())
+
+        case "setBluetoothMic":
+            hifi.allowBluetoothMic = (body["enabled"] as? Bool) ?? false
+            // 若音频会话已激活，重设类别使 HFP 开关立即生效
+            if AVAudioSession.sharedInstance().isActive {
+                try? hifi.activateRecord()
+            }
+            respond(true, ["ok": true, "enabled": hifi.allowBluetoothMic])
+
+        case "audioRoute":
+            respond(true, hifi.routeInfo())
+
+        // MARK: 原生高保真录音
+        case "recStart":
+            audioPlayer?.stop(); audioPlayer = nil
+            hifi.start { result in
+                switch result {
+                case .success(let rate):
+                    respond(true, ["sampleRate": Int(rate), "startedAt": self.iso(self.hifi.startedAt)])
+                case .failure(let msg):
+                    respond(false, msg)
+                }
+            }
+
+        case "recPause":
+            hifi.pause()
+            respond(true, ["ok": true, "paused": true])
+
+        case "recResume":
+            hifi.resume()
+            respond(true, ["ok": true, "paused": false])
+
+        case "recStop":
+            hifi.stop()
+            respond(true, ["sampleRate": Int(hifi.sampleRate),
+                           "duration": hifi.duration,
+                           "startedAt": self.iso(hifi.startedAt),
+                           "hasAudio": hifi.hasAudio])
+
+        case "recDiscard":
+            hifi.reset()
+            hifi.deactivate()
+            respond(true, ["ok": true])
+
+        case "recSave":
+            // 按开始录音时间命名：录音/YYYY-MM-DD/HHMMSS.wav，重复保存即覆盖
+            let d = hifi.startedAt
+            let dateStr = self.dateStr(d)
+            let hhmmss = self.timeStr(d)
+            let rel = "录音/\(dateStr)/\(hhmmss).wav"
+            let dest = userDir.appendingPathComponent(rel)
+            do {
+                try hifi.writeWav24(to: dest)
+                let attrs = try? FileManager.default.attributesOfItem(atPath: dest.path)
+                let size = (attrs?[.size] as? NSNumber)?.intValue ?? 0
+                respond(true, ["rel": rel,
+                               "spec": "\(Int(hifi.sampleRate))Hz/24-bit 无损",
+                               "size": size,
+                               "duration": hifi.duration])
+            } catch {
+                respond(false, "保存录音失败：" + error.localizedDescription)
+            }
+
+        case "recPlay":
+            // 用原生 AVAudioPlayer 播放原始 24-bit 高保真档，切换 .playback 确保从扬声器/耳机输出
+            do {
+                try hifi.activatePlayback()
+                let url = try hifi.playbackWavURL()
+                let p = try AVAudioPlayer(contentsOf: url)
+                p.delegate = self
+                p.prepareToPlay()
+                audioPlayer = p
+                p.play()
+                respond(true, ["ok": true, "duration": p.duration, "sampleRate": Int(hifi.sampleRate)])
+            } catch {
+                hifi.deactivate()
+                respond(false, "播放失败：" + error.localizedDescription)
+            }
+
+        case "recStopPlay":
+            audioPlayer?.stop()
+            audioPlayer = nil
+            hifi.deactivate()
+            respond(true, ["ok": true])
 
         case "listFiles":
             let files = (try? FileManager.default.contentsOfDirectory(atPath: userDir.path)) ?? []
@@ -273,5 +350,27 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, WKScriptMessageHa
         default:
             respond(false, "未知操作: \(action)")
         }
+    }
+
+    // MARK: - 时间格式化 & 播放代理
+    private func pad2(_ n: Int) -> String { String(format: "%02d", n) }
+    private func dateStr(_ d: Date) -> String {
+        let c = Calendar.current.component
+        return "\(c(.year, from: d))-\(pad2(c(.month, from: d)))-\(pad2(c(.day, from: d)))"
+    }
+    private func timeStr(_ d: Date) -> String {
+        let c = Calendar.current.component
+        return "\(pad2(c(.hour, from: d)))\(pad2(c(.minute, from: d)))\(pad2(c(.second, from: d)))"
+    }
+    private func iso(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        f.timeZone = TimeZone.current
+        return f.string(from: d)
+    }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        audioPlayer = nil
+        hifi.deactivate()
     }
 }
